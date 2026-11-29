@@ -1,0 +1,42 @@
+{
+ "probe_train_c1": {
+  "against": "probe_train_c1_v2",
+  "old_streams": 789,
+  "new_streams": 797,
+  "in_both": 789,
+  "identical": 789,
+  "different": [],
+  "evictions_identical": 264720,
+  "evictions_old": 264720
+ },
+ "probe_train_c2": {
+  "against": "probe_train_c2_v2",
+  "old_streams": 800,
+  "new_streams": 800,
+  "in_both": 800,
+  "identical": 800,
+  "different": [],
+  "evictions_identical": 279835,
+  "evictions_old": 279835
+ },
+ "probe_train_c3": {
+  "against": "probe_train_c3_v2",
+  "old_streams": 800,
+  "new_streams": 800,
+  "in_both": 800,
+  "identical": 800,
+  "different": [],
+  "evictions_identical": 277857,
+  "evictions_old": 277857
+ },
+ "probe_train_c4": {
+  "against": "probe_train_c4_v2",
+  "old_streams": 800,
+  "new_streams": 800,
+  "in_both": 800,
+  "identical": 800,
+  "different": [],
+  "evictions_identical": 275321,
+  "evictions_old": 275321
+ }
+}

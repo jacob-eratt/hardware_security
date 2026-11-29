@@ -1,0 +1,16 @@
+{
+  "split": "val",
+  "ways": 6,
+  "replacement_decisions": 325822,
+  "inconsistent": 0,
+  "decisions_where_labels_rule_out_ways": 230349,
+  "model_first_choice_allowed": 0.9999696113288966,
+  "random_guess_would_be": 0.6382894361743499,
+  "allowed_set_size_histogram": {
+    "1": 37998,
+    "2": 5422,
+    "3": 21212,
+    "4": 58887,
+    "5": 106830
+  }
+}

@@ -1,0 +1,14 @@
+[hindsight] params=30,593 ways=16 train_streams=3,189 train_access=2,386,272 sets/stream<=1 set_id=none global=on
+[resume] no runs/hw_probe_H_victims/last.pt yet; starting at epoch 0
+/home/jacob/hardware_security/cache-policy-learning/src/cpl/train_hindsight.py:372: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  incons += ch.n_incons; decs += ch.n_dec; tot += float(loss) * ch.n_dec
+[ep  0] explore=1.00 loss=0.1389 inconsistent_steps=0 val_acc(free-running)=0.9751 (181s)
+[ep  1] explore=0.86 loss=0.0863 inconsistent_steps=0 val_acc(free-running)=0.9774 (191s)
+[ep  2] explore=0.71 loss=0.0714 inconsistent_steps=0 val_acc(free-running)=0.9781 (190s)
+[ep  3] explore=0.57 loss=0.0608 inconsistent_steps=0 val_acc(free-running)=0.9817 (193s)
+[ep  4] explore=0.43 loss=0.0548 inconsistent_steps=0 val_acc(free-running)=0.9813 (192s)
+[ep  5] explore=0.29 loss=0.0476 inconsistent_steps=0 val_acc(free-running)=0.9837 (193s)
+[ep  6] explore=0.14 loss=0.0427 inconsistent_steps=0 val_acc(free-running)=0.9857 (194s)
+[ep  7] explore=0.00 loss=0.0402 inconsistent_steps=0 val_acc(free-running)=0.9862 (193s)
+[done] best_val_acc=0.9862 -> runs/hw_probe_H_victims/hit_summary.json

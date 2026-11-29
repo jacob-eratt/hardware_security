@@ -1,0 +1,10 @@
+[hindsight] params=30,593 ways=16 train_streams=92,636 train_access=27,469,373 sets/stream<=1 set_id=none global=on
+[resume] no runs/sim_qlru_C_certain/last.pt yet; starting at epoch 0
+/home/jacob/hardware_security/cache-policy-learning/src/cpl/train_hindsight.py:370: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  incons += ch.n_incons; decs += ch.n_dec; tot += float(loss) * ch.n_dec
+[ep  0] explore=0.10 loss=0.1154 inconsistent_steps=0 val_acc(free-running)=0.9829 (3092s)
+[ep  1] explore=0.07 loss=0.0799 inconsistent_steps=0 val_acc(free-running)=0.9844 (3118s)
+[ep  2] explore=0.03 loss=0.0592 inconsistent_steps=0 val_acc(free-running)=0.9832 (3145s)
+[ep  3] explore=0.00 loss=0.0503 inconsistent_steps=0 val_acc(free-running)=0.9835 (3103s)
+[done] best_val_acc=0.9844 -> runs/sim_qlru_C_certain/hit_summary.json

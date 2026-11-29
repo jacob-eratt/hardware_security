@@ -1,0 +1,177 @@
+{
+  "split": "val",
+  "streams": 9880,
+  "accesses": 385102,
+  "model_acc": 0.9880421290982648,
+  "lru_acc": 0.9791379946092205,
+  "exact_stream": 0.7855263157894737,
+  "share_labels_inconsistent": 0.00529729785874911,
+  "model_acc_on_consistent_labels": 0.9904428003821836,
+  "share_of_errors_on_inconsistent_labels": 0.20499457111834962,
+  "evictions_before": [
+    {
+      "k": "a: 0 (set never full)",
+      "n": 291180,
+      "model_err": 0,
+      "lru_err": 0,
+      "first_errors": 0,
+      "model_acc": 1.0,
+      "lru_acc": 1.0,
+      "share_of_model_errors": 0.0
+    },
+    {
+      "k": "b: 1",
+      "n": 14639,
+      "model_err": 422,
+      "lru_err": 793,
+      "first_errors": 369,
+      "model_acc": 0.9711728943233827,
+      "lru_acc": 0.9458296331716647,
+      "share_of_model_errors": 0.09163952225841476
+    },
+    {
+      "k": "c: 2-3",
+      "n": 22544,
+      "model_err": 1002,
+      "lru_err": 1888,
+      "first_errors": 652,
+      "model_acc": 0.9555535841022001,
+      "lru_acc": 0.9162526614620298,
+      "share_of_model_errors": 0.21758957654723127
+    },
+    {
+      "k": "d: 4-7",
+      "n": 28229,
+      "model_err": 1369,
+      "lru_err": 2429,
+      "first_errors": 643,
+      "model_acc": 0.9515037727160013,
+      "lru_acc": 0.9139537355202098,
+      "share_of_model_errors": 0.29728555917481
+    },
+    {
+      "k": "e: 8-15",
+      "n": 23239,
+      "model_err": 1457,
+      "lru_err": 2479,
+      "first_errors": 407,
+      "model_acc": 0.9373036705538104,
+      "lru_acc": 0.8933258746073411,
+      "share_of_model_errors": 0.31639522258414765
+    },
+    {
+      "k": "f: 16+",
+      "n": 5271,
+      "model_err": 355,
+      "lru_err": 445,
+      "first_errors": 48,
+      "model_acc": 0.9326503509770442,
+      "lru_acc": 0.915575792069816,
+      "share_of_model_errors": 0.07709011943539631
+    }
+  ],
+  "reuse_distance": [
+    {
+      "k": "a: first touch",
+      "n": 150988,
+      "model_err": 0,
+      "lru_err": 0,
+      "first_errors": 0,
+      "model_acc": 1.0,
+      "lru_acc": 1.0,
+      "share_of_model_errors": 0.0
+    },
+    {
+      "k": "b: 0-7",
+      "n": 82673,
+      "model_err": 140,
+      "lru_err": 140,
+      "first_errors": 80,
+      "model_acc": 0.9983065813506223,
+      "lru_acc": 0.9983065813506223,
+      "share_of_model_errors": 0.03040173724212812
+    },
+    {
+      "k": "c: 8-11",
+      "n": 85937,
+      "model_err": 641,
+      "lru_err": 734,
+      "first_errors": 356,
+      "model_acc": 0.9925410475115491,
+      "lru_acc": 0.9914588593970002,
+      "share_of_model_errors": 0.13919652551574377
+    },
+    {
+      "k": "d: 12-15",
+      "n": 45993,
+      "model_err": 1741,
+      "lru_err": 3187,
+      "first_errors": 707,
+      "model_acc": 0.9621464135846759,
+      "lru_acc": 0.9307068466940621,
+      "share_of_model_errors": 0.3780673181324647
+    },
+    {
+      "k": "e: 16-19",
+      "n": 16843,
+      "model_err": 2062,
+      "lru_err": 3952,
+      "first_errors": 972,
+      "model_acc": 0.8775752538146411,
+      "lru_acc": 0.7653624651190405,
+      "share_of_model_errors": 0.4477741585233442
+    },
+    {
+      "k": "f: 20+",
+      "n": 2668,
+      "model_err": 21,
+      "lru_err": 21,
+      "first_errors": 4,
+      "model_acc": 0.9921289355322339,
+      "lru_acc": 0.9921289355322339,
+      "share_of_model_errors": 0.004560260586319218
+    }
+  ],
+  "pool": [
+    {
+      "k": "a: 8-12",
+      "n": 80438,
+      "model_err": 0,
+      "lru_err": 0,
+      "first_errors": 0,
+      "model_acc": 1.0,
+      "lru_acc": 1.0,
+      "share_of_model_errors": 0.0
+    },
+    {
+      "k": "b: 13-16",
+      "n": 87658,
+      "model_err": 0,
+      "lru_err": 0,
+      "first_errors": 0,
+      "model_acc": 1.0,
+      "lru_acc": 1.0,
+      "share_of_model_errors": 0.0
+    },
+    {
+      "k": "c: 17-20",
+      "n": 105051,
+      "model_err": 1765,
+      "lru_err": 2999,
+      "first_errors": 871,
+      "model_acc": 0.9831986368525764,
+      "lru_acc": 0.9714519614282586,
+      "share_of_model_errors": 0.38327904451682954
+    },
+    {
+      "k": "d: 21-24",
+      "n": 111955,
+      "model_err": 2840,
+      "lru_err": 5035,
+      "first_errors": 1248,
+      "model_acc": 0.9746326649100084,
+      "lru_acc": 0.9550265731767228,
+      "share_of_model_errors": 0.6167209554831705
+    }
+  ]
+}

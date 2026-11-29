@@ -1,0 +1,26 @@
+{
+  "split": "val",
+  "ways": 16,
+  "replacement_decisions": 34790,
+  "inconsistent": 0,
+  "decisions_where_labels_rule_out_ways": 32772,
+  "model_first_choice_allowed": 0.8748626876601977,
+  "random_guess_would_be": 0.5064021878432808,
+  "allowed_set_size_histogram": {
+    "1": 7031,
+    "2": 30,
+    "3": 117,
+    "4": 363,
+    "5": 803,
+    "6": 1528,
+    "7": 2341,
+    "8": 2837,
+    "9": 3299,
+    "10": 3296,
+    "11": 2979,
+    "12": 2407,
+    "13": 2058,
+    "14": 1930,
+    "15": 1753
+  }
+}

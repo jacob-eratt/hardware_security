@@ -1,0 +1,165 @@
+{
+  "C:/Users/jacob/AppData/Local/Temp/claude/f702d3c1fb2cf349/78d1efdf-bbd9-4857-8ef3-42e636d864a6/scratchpad/probe_pilot": {
+    "truth": "measured",
+    "dropped": 0,
+    "dropped_reason": "measured ways contradict hit/miss",
+    "given_true_state": {
+      "decisions": 34966,
+      "gru": 0.9994852142080879,
+      "lru": 0.4722015672367443,
+      "plru": 0.5959503517702911,
+      "top2": 1.0,
+      "random": 0.0625,
+      "wrong_picks": {
+        "n": 18,
+        "pick_right_of_victim": 15
+      },
+      "by_depth": {
+        "0-10": {
+          "n": 1500,
+          "gru": 1.0,
+          "lru": 0.6227,
+          "plru": 0.9173
+        },
+        "10-30": {
+          "n": 2954,
+          "gru": 0.9997,
+          "lru": 0.4942,
+          "plru": 0.7441
+        },
+        "30-100": {
+          "n": 8904,
+          "gru": 0.9992,
+          "lru": 0.4622,
+          "plru": 0.5983
+        },
+        "100-300": {
+          "n": 16305,
+          "gru": 0.9994,
+          "lru": 0.4644,
+          "plru": 0.5675
+        },
+        "300-end": {
+          "n": 5303,
+          "gru": 1.0,
+          "lru": 0.4582,
+          "plru": 0.5061
+        }
+      },
+      "by_pool": {
+        "17": {
+          "n": 1407,
+          "gru": 0.9986,
+          "top2": 1.0,
+          "lru": 0.4712,
+          "plru": 0.8308
+        },
+        "20": {
+          "n": 4580,
+          "gru": 0.9991,
+          "top2": 1.0,
+          "lru": 0.4823,
+          "plru": 0.6319
+        },
+        "24": {
+          "n": 7969,
+          "gru": 0.9989,
+          "top2": 1.0,
+          "lru": 0.4698,
+          "plru": 0.6129
+        },
+        "28": {
+          "n": 9827,
+          "gru": 0.9999,
+          "top2": 1.0,
+          "lru": 0.4766,
+          "plru": 0.561
+        },
+        "32": {
+          "n": 11183,
+          "gru": 0.9998,
+          "top2": 1.0,
+          "lru": 0.466,
+          "plru": 0.5703
+        }
+      },
+      "by_method": {
+        "1": {
+          "n": 3577,
+          "gru": 0.9997,
+          "top2": 1.0,
+          "lru": 0.4772,
+          "plru": 0.6016
+        },
+        "2": {
+          "n": 31389,
+          "gru": 0.9995,
+          "top2": 1.0,
+          "lru": 0.4716,
+          "plru": 0.5953
+        }
+      }
+    },
+    "given_true_state_measured_victims_only": {
+      "decisions": 1407,
+      "gru": 0.9985785358919688,
+      "lru": 0.47121535181236673,
+      "plru": 0.8308457711442786,
+      "top2": 1.0,
+      "random": 0.0625,
+      "wrong_picks": {
+        "n": 2,
+        "pick_right_of_victim": 2
+      },
+      "by_depth": {
+        "0-10": {
+          "n": 300,
+          "gru": 1.0,
+          "lru": 0.4633,
+          "plru": 0.87
+        },
+        "10-30": {
+          "n": 554,
+          "gru": 0.9982,
+          "lru": 0.4675,
+          "plru": 0.8069
+        },
+        "30-100": {
+          "n": 553,
+          "gru": 0.9982,
+          "lru": 0.4792,
+          "plru": 0.8336
+        }
+      },
+      "by_pool": {
+        "17": {
+          "n": 1407,
+          "gru": 0.9986,
+          "top2": 1.0,
+          "lru": 0.4712,
+          "plru": 0.8308
+        }
+      },
+      "by_method": {
+        "2": {
+          "n": 1407,
+          "gru": 0.9986,
+          "top2": 1.0,
+          "lru": 0.4712,
+          "plru": 0.8308
+        }
+      }
+    },
+    "free_running": {
+      "streams_with_evictions": 150,
+      "no_wrong_eviction": 135,
+      "first_wrong_depth": {
+        "10-30": 1,
+        "100-300": 7,
+        "30-100": 7
+      },
+      "decisions_before_first_wrong_median": 189.0,
+      "decisions_per_stream_median": 214.5
+    }
+  }
+}

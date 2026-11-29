@@ -74,7 +74,10 @@ class SlotCacheModel(nn.Module):
         ``chooser(t, way_lines, score) -> (v [B,W] one-hot victim, hit [B] 0/1)`` lets a
         trainer make the decision. Returns logits [B, T]; with ``return_contents`` also
         the line held by each way of the accessed set after every access, [B, T, W]
-        (-1 = empty)."""
+        (-1 = empty). Any integer dtype is accepted (datasets store ids compactly)."""
+        accesses = accesses.long()
+        sets = None if sets is None else sets.long()
+        set_ids = None if set_ids is None else set_ids.long()
         B, T = accesses.shape
         dev = accesses.device
         N, W, S = self.N, self.W, self.S
@@ -160,6 +163,7 @@ def slot_from_ckpt(ck: dict) -> SlotCacheModel:
     """Rebuild a cpl.train_hindsight checkpoint (old checkpoints: single-set defaults)."""
     a = ck["args"]
     m = build_slot_model({"d_way": a["d_way"], "d_glob": a["d_glob"], "use_ages": a.get("use_ages", False),
+                          "ways": a.get("ways", 16),
                           "num_blocks": a.get("num_blocks", NUM_BLOCKS), "sets": a.get("s_max", 1),
                           "n_set_ids": a.get("n_set_ids", 0), "d_set": a.get("d_set", 16),
                           "use_global": a.get("use_global", True)})
