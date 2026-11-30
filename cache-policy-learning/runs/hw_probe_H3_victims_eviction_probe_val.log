@@ -1,0 +1,47 @@
+
+../hardware_security_project/data/processed/probe_pilot [val]  truth=measured  (streams dropped, measured ways contradict hit/miss: 0)
+  given true state: 34966 decisions  GRU 0.9995  (top-2 1.0000)  LRU 0.4722  bit-PLRU 0.5960  random 0.0625
+     decisions     0-10: n   1500  GRU 0.9993  LRU 0.6227  bit-PLRU 0.9173
+     decisions    10-30: n   2954  GRU 1.0000  LRU 0.4942  bit-PLRU 0.7441
+     decisions   30-100: n   8904  GRU 0.9989  LRU 0.4622  bit-PLRU 0.5983
+     decisions  100-300: n  16305  GRU 0.9995  LRU 0.4644  bit-PLRU 0.5675
+     decisions  300-end: n   5303  GRU 1.0000  LRU 0.4582  bit-PLRU 0.5061
+     pool  17: n   1407  GRU 0.9979  top-2 1.0000  LRU 0.4712  bit-PLRU 0.8308
+     pool  20: n   4580  GRU 0.9989  top-2 1.0000  LRU 0.4823  bit-PLRU 0.6319
+     pool  24: n   7969  GRU 0.9991  top-2 0.9999  LRU 0.4698  bit-PLRU 0.6129
+     pool  28: n   9827  GRU 0.9997  top-2 1.0000  LRU 0.4766  bit-PLRU 0.5610
+     pool  32: n  11183  GRU 0.9999  top-2 1.0000  LRU 0.4660  bit-PLRU 0.5703
+     method   1: n   3577  GRU 0.9997  top-2 1.0000  LRU 0.4772  bit-PLRU 0.6016
+     method   2: n  31389  GRU 0.9994  top-2 1.0000  LRU 0.4716  bit-PLRU 0.5953
+  wrong picks: {'n': 19, 'pick_right_of_victim': 11}
+  measured victims only (17-line streams): 1407 decisions  GRU 0.9979  bit-PLRU 0.8308  LRU 0.4712
+  free-running: 133/150 streams with no wrong eviction; first wrong at decision {'0-10': 1, '100-300': 7, '30-100': 9}; median right in a row 191.0 of median 214.5
+
+../hardware_security_project/data/processed/probe_val_fam_v2 [val]  truth=measured  (streams dropped, measured ways contradict hit/miss: 0)
+  given true state: 67571 decisions  GRU 0.9995  (top-2 1.0000)  LRU 0.4862  bit-PLRU 0.6404  random 0.0625
+     decisions     0-10: n   2000  GRU 0.9985  LRU 0.6795  bit-PLRU 0.9245
+     decisions    10-30: n   3976  GRU 0.9987  LRU 0.5687  bit-PLRU 0.7734
+     decisions   30-100: n  12580  GRU 0.9995  LRU 0.4995  bit-PLRU 0.6244
+     decisions  100-300: n  26810  GRU 0.9993  LRU 0.4714  bit-PLRU 0.6152
+     decisions  300-end: n  22205  GRU 0.9998  LRU 0.4644  bit-PLRU 0.6304
+     pool  17: n   1548  GRU 0.9994  top-2 1.0000  LRU 0.5207  bit-PLRU 0.7028
+     pool  18: n   1327  GRU 0.9985  top-2 1.0000  LRU 0.5200  bit-PLRU 0.6684
+     pool  19: n   2211  GRU 0.9991  top-2 0.9995  LRU 0.5260  bit-PLRU 0.7078
+     pool  20: n   2199  GRU 0.9982  top-2 0.9995  LRU 0.5184  bit-PLRU 0.6817
+     pool  21: n   2005  GRU 0.9995  top-2 1.0000  LRU 0.4848  bit-PLRU 0.6793
+     pool  22: n   3923  GRU 1.0000  top-2 1.0000  LRU 0.4372  bit-PLRU 0.6526
+     pool  23: n   3597  GRU 0.9989  top-2 1.0000  LRU 0.4962  bit-PLRU 0.6339
+     pool  24: n   6703  GRU 0.9996  top-2 1.0000  LRU 0.4881  bit-PLRU 0.6522
+     pool  25: n   3436  GRU 1.0000  top-2 1.0000  LRU 0.4985  bit-PLRU 0.6455
+     pool  26: n   4487  GRU 0.9998  top-2 1.0000  LRU 0.5057  bit-PLRU 0.6753
+     pool  27: n   5294  GRU 0.9994  top-2 1.0000  LRU 0.4864  bit-PLRU 0.6230
+     pool  28: n   6596  GRU 0.9992  top-2 1.0000  LRU 0.4782  bit-PLRU 0.5885
+     pool  29: n   5502  GRU 0.9998  top-2 1.0000  LRU 0.5038  bit-PLRU 0.6403
+     pool  30: n   6651  GRU 0.9992  top-2 1.0000  LRU 0.4862  bit-PLRU 0.6121
+     pool  31: n   7693  GRU 0.9996  top-2 1.0000  LRU 0.4424  bit-PLRU 0.6432
+     pool  32: n   4399  GRU 0.9998  top-2 1.0000  LRU 0.4981  bit-PLRU 0.6108
+     method   1: n   6369  GRU 0.9994  top-2 1.0000  LRU 0.5134  bit-PLRU 0.6365
+     method   2: n  61202  GRU 0.9995  top-2 1.0000  LRU 0.4834  bit-PLRU 0.6408
+  wrong picks: {'n': 36, 'pick_right_of_victim': 28}
+  measured victims only (17-line streams): 1548 decisions  GRU 0.9994  bit-PLRU 0.7028  LRU 0.5207
+  free-running: 169/200 streams with no wrong eviction; first wrong at decision {'0-10': 3, '10-30': 4, '100-300': 15, '30-100': 6, '300-end': 3}; median right in a row 253.5 of median 292.5

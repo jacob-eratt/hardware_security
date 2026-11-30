@@ -1,0 +1,353 @@
+{
+  "../hardware_security_project/data/processed/hw_celeron_v5_long_l2": {
+    "truth": "rule",
+    "dropped": 0,
+    "dropped_reason": "rule != label",
+    "given_true_state": {
+      "decisions": 213889,
+      "gru": 0.9990696108729294,
+      "lru": 0.4674667701471324,
+      "plru": 0.5739285330241387,
+      "top2": 0.9999158441995615,
+      "random": 0.0625,
+      "wrong_picks": {
+        "n": 199,
+        "pick_age": {
+          "0": 1,
+          "1": 7,
+          "2": 43,
+          "3": 148
+        },
+        "pick_was_old_but_right_of_victim": 148,
+        "pick_was_old_left_of_victim": 0,
+        "old_lines_when_wrong": {
+          "0": 13,
+          "1": 30,
+          "2": 65,
+          "3": 29,
+          "4": 9,
+          "5": 6,
+          "6": 8,
+          "7": 9,
+          "8": 8,
+          "9": 2,
+          "10": 4,
+          "11": 6,
+          "12": 6,
+          "13": 4
+        }
+      },
+      "by_depth": {
+        "0-10": {
+          "n": 3140,
+          "gru": 0.9981,
+          "lru": 0.6465,
+          "plru": 0.9223
+        },
+        "10-30": {
+          "n": 6254,
+          "gru": 0.9981,
+          "lru": 0.4968,
+          "plru": 0.7344
+        },
+        "30-100": {
+          "n": 21506,
+          "gru": 0.9985,
+          "lru": 0.4665,
+          "plru": 0.6036
+        },
+        "100-300": {
+          "n": 52130,
+          "gru": 0.9992,
+          "lru": 0.4655,
+          "plru": 0.5759
+        },
+        "300-end": {
+          "n": 130859,
+          "gru": 0.9992,
+          "lru": 0.4627,
+          "plru": 0.5522
+        }
+      }
+    },
+    "given_true_state_measured_victims_only": {
+      "decisions": 2826,
+      "gru": 0.9996461429582448,
+      "lru": 0.5138004246284501,
+      "plru": 0.7852087756546355,
+      "top2": 0.9996461429582448,
+      "random": 0.0625,
+      "wrong_picks": {
+        "n": 1,
+        "pick_age": {
+          "3": 1
+        },
+        "pick_was_old_but_right_of_victim": 1,
+        "pick_was_old_left_of_victim": 0,
+        "old_lines_when_wrong": {
+          "5": 1
+        }
+      },
+      "by_depth": {
+        "0-10": {
+          "n": 230,
+          "gru": 0.9957,
+          "lru": 0.4826,
+          "plru": 0.8609
+        },
+        "10-30": {
+          "n": 434,
+          "gru": 1.0,
+          "lru": 0.4677,
+          "plru": 0.7742
+        },
+        "30-100": {
+          "n": 1302,
+          "gru": 1.0,
+          "lru": 0.5269,
+          "plru": 0.7704
+        },
+        "100-300": {
+          "n": 860,
+          "gru": 1.0,
+          "lru": 0.5256,
+          "plru": 0.793
+        }
+      }
+    },
+    "free_running": {
+      "streams_with_evictions": 314,
+      "no_wrong_eviction": 198,
+      "first_wrong_depth": {
+        "0-10": 5,
+        "10-30": 6,
+        "100-300": 29,
+        "30-100": 15,
+        "300-end": 61
+      },
+      "decisions_before_first_wrong_median": 340.5,
+      "decisions_per_stream_median": 566.5
+    }
+  },
+  "../hardware_security_project/data/processed/hw_celeron_v5_patterns_l2": {
+    "truth": "rule",
+    "dropped": 0,
+    "dropped_reason": "rule != label",
+    "given_true_state": {
+      "decisions": 149894,
+      "gru": 0.9996063885145503,
+      "lru": 0.44063137950818576,
+      "plru": 0.6626349286829359,
+      "top2": 0.999979985856672,
+      "random": 0.0625,
+      "wrong_picks": {
+        "n": 59,
+        "pick_age": {
+          "1": 1,
+          "2": 14,
+          "3": 44
+        },
+        "pick_was_old_but_right_of_victim": 44,
+        "pick_was_old_left_of_victim": 0,
+        "old_lines_when_wrong": {
+          "0": 2,
+          "1": 12,
+          "2": 31,
+          "3": 6,
+          "4": 1,
+          "8": 1,
+          "9": 3,
+          "11": 2,
+          "12": 1
+        }
+      },
+      "by_depth": {
+        "0-10": {
+          "n": 9465,
+          "gru": 0.999,
+          "lru": 0.8316,
+          "plru": 0.9718
+        },
+        "10-30": {
+          "n": 17138,
+          "gru": 0.9995,
+          "lru": 0.7356,
+          "plru": 0.8556
+        },
+        "30-100": {
+          "n": 47420,
+          "gru": 0.9997,
+          "lru": 0.4444,
+          "plru": 0.6348
+        },
+        "100-300": {
+          "n": 65330,
+          "gru": 0.9997,
+          "lru": 0.3278,
+          "plru": 0.6009
+        },
+        "300-end": {
+          "n": 10541,
+          "gru": 0.9995,
+          "lru": 0.292,
+          "plru": 0.5795
+        }
+      }
+    },
+    "given_true_state_measured_victims_only": {
+      "decisions": 595,
+      "gru": 0.9966386554621849,
+      "lru": 0.5546218487394958,
+      "plru": 0.6873949579831933,
+      "top2": 1.0,
+      "random": 0.0625,
+      "wrong_picks": {
+        "n": 2,
+        "pick_age": {
+          "3": 2
+        },
+        "pick_was_old_but_right_of_victim": 2,
+        "pick_was_old_left_of_victim": 0,
+        "old_lines_when_wrong": {
+          "2": 1,
+          "9": 1
+        }
+      },
+      "by_depth": {
+        "0-10": {
+          "n": 136,
+          "gru": 0.9853,
+          "lru": 0.5147,
+          "plru": 0.9485
+        },
+        "10-30": {
+          "n": 170,
+          "gru": 1.0,
+          "lru": 0.5765,
+          "plru": 0.7294
+        },
+        "30-100": {
+          "n": 289,
+          "gru": 1.0,
+          "lru": 0.5606,
+          "plru": 0.5398
+        }
+      }
+    },
+    "free_running": {
+      "streams_with_evictions": 984,
+      "no_wrong_eviction": 933,
+      "first_wrong_depth": {
+        "0-10": 8,
+        "10-30": 7,
+        "100-300": 17,
+        "30-100": 14,
+        "300-end": 5
+      },
+      "decisions_before_first_wrong_median": 124.0,
+      "decisions_per_stream_median": 131.5
+    }
+  },
+  "../hardware_security_project/data/processed/hw_celeron_tiers_v4_l2": {
+    "truth": "rule",
+    "dropped": 0,
+    "dropped_reason": "rule != label",
+    "given_true_state": {
+      "decisions": 34094,
+      "gru": 0.9979761834926967,
+      "lru": 0.5563148941162668,
+      "plru": 0.8948495336422831,
+      "top2": 0.9999706693259811,
+      "random": 0.0625,
+      "wrong_picks": {
+        "n": 69,
+        "pick_age": {
+          "0": 1,
+          "1": 4,
+          "2": 20,
+          "3": 44
+        },
+        "pick_was_old_but_right_of_victim": 44,
+        "pick_was_old_left_of_victim": 0,
+        "old_lines_when_wrong": {
+          "0": 11,
+          "1": 9,
+          "2": 7,
+          "3": 2,
+          "4": 4,
+          "5": 6,
+          "6": 7,
+          "7": 2,
+          "8": 6,
+          "9": 6,
+          "10": 5,
+          "12": 2,
+          "13": 2
+        }
+      },
+      "by_depth": {
+        "0-10": {
+          "n": 26787,
+          "gru": 0.9976,
+          "lru": 0.5783,
+          "plru": 0.9208
+        },
+        "10-30": {
+          "n": 7303,
+          "gru": 0.9995,
+          "lru": 0.4757,
+          "plru": 0.7999
+        },
+        "30-100": {
+          "n": 4,
+          "gru": 1.0,
+          "lru": 0.25,
+          "plru": 0.25
+        }
+      }
+    },
+    "given_true_state_measured_victims_only": {
+      "decisions": 1342,
+      "gru": 0.9947839046199702,
+      "lru": 0.43293591654247393,
+      "plru": 0.910581222056632,
+      "top2": 1.0,
+      "random": 0.0625,
+      "wrong_picks": {
+        "n": 7,
+        "pick_age": {
+          "2": 1,
+          "3": 6
+        },
+        "pick_was_old_but_right_of_victim": 6,
+        "pick_was_old_left_of_victim": 0,
+        "old_lines_when_wrong": {
+          "0": 1,
+          "2": 1,
+          "4": 1,
+          "5": 1,
+          "6": 2,
+          "8": 1
+        }
+      },
+      "by_depth": {
+        "0-10": {
+          "n": 1342,
+          "gru": 0.9948,
+          "lru": 0.4329,
+          "plru": 0.9106
+        }
+      }
+    },
+    "free_running": {
+      "streams_with_evictions": 4123,
+      "no_wrong_eviction": 4059,
+      "first_wrong_depth": {
+        "0-10": 62,
+        "10-30": 2
+      },
+      "decisions_before_first_wrong_median": 7.0,
+      "decisions_per_stream_median": 7.0
+    }
+  }
+}

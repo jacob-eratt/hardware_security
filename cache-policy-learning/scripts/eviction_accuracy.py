@@ -29,6 +29,7 @@ the grading that carries over to a CPU whose policy nobody knows. Age diagnostic
 import argparse
 import json
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -193,9 +194,20 @@ def main():
                     help="rule: true state from the fitted rule (grading only); measured: from the dataset's "
                          "measured filled_way (probe datasets), no rule anywhere")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--per-stream", action="store_true",
+                    help="also save one record per stream (length, decisions, right picks, first wrong "
+                         "decision free-running, hit/miss right), e.g. for scripts/by_length_table.py")
+    ap.add_argument("--final-test", action="store_true",
+                    help="the ONE grading of a test split: needs --split test and a new --out file; "
+                         "refuses if --out exists, so a test set is graded once")
     a = ap.parse_args()
-    if a.split == "test":
-        raise SystemExit("diagnostics run on val only")
+    if a.final_test:
+        if a.split != "test" or not a.out:
+            raise SystemExit("--final-test needs --split test and --out")
+        if Path(a.out).exists():
+            raise SystemExit(f"{a.out} exists: this test set was already graded")
+    elif a.split == "test":
+        raise SystemExit("diagnostics run on val only (the one test grading uses --final-test)")
     torch.set_num_threads(8)
     model = slot_from_ckpt(torch.load(a.ckpt, map_location="cpu", weights_only=False)).eval()
     W, N = model.W, model.N
@@ -248,8 +260,8 @@ def main():
                 if meas:
                     r["pool"] = int(pools[r["row"]])
             recs += rb
-            _, cm = model(A, return_contents=True, **kw)              # free-running
-            cm = cm.numpy()
+            lg, cm = model(A, return_contents=True, **kw)             # free-running
+            cm = cm.numpy(); pred_hit = (lg > 0).numpy()
             for i in range(B):
                 if not keep[i]:
                     continue
@@ -259,14 +271,16 @@ def main():
                 k_at = np.cumsum(dec) - 1
                 diff = (cm[i, :L] != c).any(1)
                 first = int(np.argmax(diff)) if diff.any() else None
-                free.append({"decisions": int(dec.sum()),
+                free.append({"row": row0 + i, "acc_hits": int((pred_hit[i, :L] == Pn[i, :L]).sum()), "n_access": L,
+                             "decisions": int(dec.sum()),
                              "first_wrong": None if first is None else int(k_at[first]),
                              "exact": (row0 + i) in exact_rows})
             row0 += B
         g = summarise(recs, W)
         ge = summarise([r for r in recs if r["row"] in exact_rows], W)
         ev = [f for f in free if f["decisions"] > 0]
-        fr = {"streams_with_evictions": len(ev),
+        fr = {"per_access_hit_miss_acc": sum(f["acc_hits"] for f in free) / max(sum(f["n_access"] for f in free), 1),
+              "streams_with_evictions": len(ev),
               "no_wrong_eviction": sum(f["first_wrong"] is None for f in ev),
               "first_wrong_depth": dict(sorted(Counter(bucket(f["first_wrong"]) for f in ev
                                                        if f["first_wrong"] is not None).items())),
@@ -276,6 +290,15 @@ def main():
         why = "measured ways contradict hit/miss" if meas else "rule != label"
         res[d] = {"truth": a.truth, "dropped": dropped, "dropped_reason": why, "given_true_state": g,
                   "given_true_state_measured_victims_only": ge, "free_running": fr}
+        if a.per_stream:
+            per = {f["row"]: {"row": f["row"], "n_access": f["n_access"], "decisions": f["decisions"],
+                              "first_wrong": f["first_wrong"], "acc_hits": f["acc_hits"],
+                              **{k: 0 for k in ("right", "top2", "lru", "plru")}} for f in free}
+            for r in recs:
+                q = per[r["row"]]
+                for k, rk in (("right", "gru"), ("top2", "top2"), ("lru", "lru"), ("plru", "plru")):
+                    q[k] += bool(r[rk])
+            res[d]["per_stream"] = list(per.values())
         print(f"\n{d} [{a.split}]  truth={a.truth}  (streams dropped, {why}: {dropped})")
         print(f"  given true state: {g['decisions']} decisions  GRU {g.get('gru', 0):.4f}  (top-2 {g.get('top2', 0):.4f})  "
               f"LRU {g.get('lru', 0):.4f}  bit-PLRU {g.get('plru', 0):.4f}  random {1 / W:.4f}")
@@ -292,7 +315,8 @@ def main():
         if ge["decisions"]:
             print(f"  measured victims only (17-line streams): {ge['decisions']} decisions  GRU {ge['gru']:.4f}  "
                   f"bit-PLRU {ge['plru']:.4f}  LRU {ge['lru']:.4f}")
-        print(f"  free-running: {fr['no_wrong_eviction']}/{fr['streams_with_evictions']} streams with no wrong "
+        print(f"  free-running: per-access hit/miss {fr['per_access_hit_miss_acc']:.4%}; "
+              f"{fr['no_wrong_eviction']}/{fr['streams_with_evictions']} streams with no wrong "
               f"eviction; first wrong at decision {fr['first_wrong_depth']}; median right in a row "
               f"{fr['decisions_before_first_wrong_median']} of median {fr['decisions_per_stream_median']}")
     if a.out:

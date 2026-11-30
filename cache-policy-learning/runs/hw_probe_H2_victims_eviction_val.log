@@ -1,0 +1,31 @@
+
+../hardware_security_project/data/processed/hw_celeron_v5_long_l2 [val]  truth=rule  (streams dropped, rule != label: 0)
+  given true state: 213889 decisions  GRU 0.9951  (top-2 0.9994)  LRU 0.4675  bit-PLRU 0.5739  random 0.0625
+     decisions     0-10: n   3140  GRU 0.9975  LRU 0.6465  bit-PLRU 0.9223
+     decisions    10-30: n   6254  GRU 0.9958  LRU 0.4968  bit-PLRU 0.7344
+     decisions   30-100: n  21506  GRU 0.9951  LRU 0.4665  bit-PLRU 0.6036
+     decisions  100-300: n  52130  GRU 0.9947  LRU 0.4655  bit-PLRU 0.5759
+     decisions  300-end: n 130859  GRU 0.9951  LRU 0.4627  bit-PLRU 0.5522
+  wrong picks: {'n': 1057, 'pick_age': {0: 9, 1: 50, 2: 326, 3: 672}, 'pick_was_old_but_right_of_victim': 672, 'pick_was_old_left_of_victim': 0, 'old_lines_when_wrong': {0: 64, 1: 243, 2: 376, 3: 152, 4: 73, 5: 33, 6: 22, 7: 24, 8: 20, 9: 13, 10: 13, 11: 13, 12: 8, 13: 3}}
+  measured victims only (17-line streams): 2826 decisions  GRU 0.9950  bit-PLRU 0.7852  LRU 0.5138
+  free-running: 69/314 streams with no wrong eviction; first wrong at decision {'0-10': 7, '10-30': 23, '100-300': 96, '30-100': 63, '300-end': 56}; median right in a row 157.0 of median 566.5
+
+../hardware_security_project/data/processed/hw_celeron_v5_patterns_l2 [val]  truth=rule  (streams dropped, rule != label: 0)
+  given true state: 149894 decisions  GRU 0.9979  (top-2 0.9998)  LRU 0.4406  bit-PLRU 0.6626  random 0.0625
+     decisions     0-10: n   9465  GRU 0.9989  LRU 0.8316  bit-PLRU 0.9718
+     decisions    10-30: n  17138  GRU 0.9988  LRU 0.7356  bit-PLRU 0.8556
+     decisions   30-100: n  47420  GRU 0.9977  LRU 0.4444  bit-PLRU 0.6348
+     decisions  100-300: n  65330  GRU 0.9978  LRU 0.3278  bit-PLRU 0.6009
+     decisions  300-end: n  10541  GRU 0.9973  LRU 0.2920  bit-PLRU 0.5795
+  wrong picks: {'n': 314, 'pick_age': {0: 2, 1: 6, 2: 77, 3: 229}, 'pick_was_old_but_right_of_victim': 229, 'pick_was_old_left_of_victim': 0, 'old_lines_when_wrong': {0: 10, 1: 63, 2: 173, 3: 22, 4: 15, 5: 7, 6: 3, 7: 6, 8: 2, 9: 4, 10: 2, 11: 3, 12: 1, 13: 3}}
+  measured victims only (17-line streams): 595 decisions  GRU 0.9832  bit-PLRU 0.6874  LRU 0.5546
+  free-running: 808/984 streams with no wrong eviction; first wrong at decision {'0-10': 9, '10-30': 21, '100-300': 61, '30-100': 67, '300-end': 18}; median right in a row 105.5 of median 131.5
+
+../hardware_security_project/data/processed/hw_celeron_tiers_v4_l2 [val]  truth=rule  (streams dropped, rule != label: 0)
+  given true state: 34094 decisions  GRU 0.9978  (top-2 0.9998)  LRU 0.5563  bit-PLRU 0.8948  random 0.0625
+     decisions     0-10: n  26787  GRU 0.9982  LRU 0.5783  bit-PLRU 0.9208
+     decisions    10-30: n   7303  GRU 0.9966  LRU 0.4757  bit-PLRU 0.7999
+     decisions   30-100: n      4  GRU 1.0000  LRU 0.2500  bit-PLRU 0.2500
+  wrong picks: {'n': 74, 'pick_age': {0: 1, 1: 2, 2: 20, 3: 51}, 'pick_was_old_but_right_of_victim': 51, 'pick_was_old_left_of_victim': 0, 'old_lines_when_wrong': {0: 8, 1: 12, 2: 13, 3: 4, 4: 7, 5: 9, 6: 4, 7: 6, 8: 1, 9: 2, 10: 2, 11: 3, 12: 2, 13: 1}}
+  measured victims only (17-line streams): 1342 decisions  GRU 0.9940  bit-PLRU 0.9106  LRU 0.4329
+  free-running: 4059/4123 streams with no wrong eviction; first wrong at decision {'0-10': 42, '10-30': 22}; median right in a row 7.0 of median 7.0

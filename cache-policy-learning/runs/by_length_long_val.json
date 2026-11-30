@@ -1,0 +1,306 @@
+{
+ "H3": {
+  "<500": {
+   "streams": 59,
+   "max_len": 496,
+   "decisions": 2603,
+   "right_victim": 0.9957741067998463,
+   "no_wrong_eviction": 20,
+   "streams_with_evictions": 23,
+   "per_access": 0.9991517389351828
+  },
+  "500-999": {
+   "streams": 127,
+   "max_len": 990,
+   "decisions": 20893,
+   "right_victim": 0.9992341932704734,
+   "no_wrong_eviction": 58,
+   "streams_with_evictions": 71,
+   "per_access": 0.9993397723279415
+  },
+  "1000-1499": {
+   "streams": 88,
+   "max_len": 1475,
+   "decisions": 24875,
+   "right_victim": 0.9991959798994975,
+   "no_wrong_eviction": 40,
+   "streams_with_evictions": 52,
+   "per_access": 0.9997620464009518
+  },
+  "1500+": {
+   "streams": 202,
+   "max_len": 3240,
+   "decisions": 165518,
+   "right_victim": 0.9990816708756751,
+   "no_wrong_eviction": 80,
+   "streams_with_evictions": 168,
+   "per_access": 0.9991666798759984
+  }
+ },
+ "nanoBench+sync: QLRU_H00_M0_R1_U3": {
+  "<500": {
+   "streams": 59,
+   "max_len": 496,
+   "decisions": 2603,
+   "right_victim": 1.0,
+   "no_wrong_eviction": 23,
+   "streams_with_evictions": 23,
+   "per_access": 1.0
+  },
+  "500-999": {
+   "streams": 127,
+   "max_len": 990,
+   "decisions": 20893,
+   "right_victim": 1.0,
+   "no_wrong_eviction": 71,
+   "streams_with_evictions": 71,
+   "per_access": 1.0
+  },
+  "1000-1499": {
+   "streams": 88,
+   "max_len": 1475,
+   "decisions": 24875,
+   "right_victim": 1.0,
+   "no_wrong_eviction": 52,
+   "streams_with_evictions": 52,
+   "per_access": 1.0
+  },
+  "1500+": {
+   "streams": 202,
+   "max_len": 3240,
+   "decisions": 165518,
+   "right_victim": 1.0,
+   "no_wrong_eviction": 168,
+   "streams_with_evictions": 168,
+   "per_access": 1.0
+  }
+ },
+ "nanoBench+sync runner-up (score 4): QLRU_H00_M0_R1_U2": {
+  "<500": {
+   "streams": 59,
+   "max_len": 496,
+   "decisions": 2603,
+   "right_victim": 0.6523242412600845,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 23,
+   "per_access": 0.9716082031834739
+  },
+  "500-999": {
+   "streams": 127,
+   "max_len": 990,
+   "decisions": 20893,
+   "right_victim": 0.6385870865840234,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 71,
+   "per_access": 0.9539012001235264
+  },
+  "1000-1499": {
+   "streams": 88,
+   "max_len": 1475,
+   "decisions": 24875,
+   "right_victim": 0.6423718592964824,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 52,
+   "per_access": 0.9525648652358943
+  },
+  "1500+": {
+   "streams": 202,
+   "max_len": 3240,
+   "decisions": 165518,
+   "right_victim": 0.622192148285987,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 168,
+   "per_access": 0.926993910875507
+  }
+ },
+ "nanoBench plain best (score 24, tied): QLRU_H00_M0_R1_U0": {
+  "<500": {
+   "streams": 59,
+   "max_len": 496,
+   "decisions": 2603,
+   "right_victim": 0.5943142527852477,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 23,
+   "per_access": 0.9680155680854249
+  },
+  "500-999": {
+   "streams": 127,
+   "max_len": 990,
+   "decisions": 20893,
+   "right_victim": 0.5812473077107165,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 71,
+   "per_access": 0.9477142279063329
+  },
+  "1000-1499": {
+   "streams": 88,
+   "max_len": 1475,
+   "decisions": 24875,
+   "right_victim": 0.5860502512562814,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 52,
+   "per_access": 0.9477142726399121
+  },
+  "1500+": {
+   "streams": 202,
+   "max_len": 3240,
+   "decisions": 165518,
+   "right_victim": 0.5594013944102756,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 168,
+   "per_access": 0.9187150566000992
+  }
+ },
+ "right rule, nanoBench's default start: QLRU_H00_M0_R1_U3": {
+  "<500": {
+   "streams": 59,
+   "max_len": 496,
+   "decisions": 2603,
+   "right_victim": 0.9243180945063388,
+   "no_wrong_eviction": 2,
+   "streams_with_evictions": 23,
+   "per_access": 0.9853300733496333
+  },
+  "500-999": {
+   "streams": 127,
+   "max_len": 990,
+   "decisions": 20893,
+   "right_victim": 0.9606088163499736,
+   "no_wrong_eviction": 7,
+   "streams_with_evictions": 71,
+   "per_access": 0.9857625097170605
+  },
+  "1000-1499": {
+   "streams": 88,
+   "max_len": 1475,
+   "decisions": 24875,
+   "right_victim": 0.9784924623115578,
+   "no_wrong_eviction": 3,
+   "streams_with_evictions": 52,
+   "per_access": 0.9905001601610763
+  },
+  "1500+": {
+   "streams": 202,
+   "max_len": 3240,
+   "decisions": 165518,
+   "right_victim": 0.9887323433100932,
+   "no_wrong_eviction": 8,
+   "streams_with_evictions": 168,
+   "per_access": 0.993127373433845
+  }
+ },
+ "Ice Lake L2 rule (uops.info): QLRU_H00_M1_R0_U1": {
+  "<500": {
+   "streams": 59,
+   "max_len": 496,
+   "decisions": 2603,
+   "right_victim": 0.5297733384556281,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 23,
+   "per_access": 0.9582855146948756
+  },
+  "500-999": {
+   "streams": 127,
+   "max_len": 990,
+   "decisions": 20893,
+   "right_victim": 0.5072990953908008,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 71,
+   "per_access": 0.9373422641549618
+  },
+  "1000-1499": {
+   "streams": 88,
+   "max_len": 1475,
+   "decisions": 24875,
+   "right_victim": 0.5103517587939699,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 52,
+   "per_access": 0.9359813297945362
+  },
+  "1500+": {
+   "streams": 202,
+   "max_len": 3240,
+   "decisions": 165518,
+   "right_victim": 0.49919646201621576,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 168,
+   "per_access": 0.9038805997187545
+  }
+ },
+ "LRU": {
+  "<500": {
+   "streams": 59,
+   "max_len": 496,
+   "decisions": 2603,
+   "right_victim": 0.47368421052631576,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 23,
+   "per_access": 0.9664188413751809
+  },
+  "500-999": {
+   "streams": 127,
+   "max_len": 990,
+   "decisions": 20893,
+   "right_victim": 0.4767146891303307,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 71,
+   "per_access": 0.953847955956425
+  },
+  "1000-1499": {
+   "streams": 88,
+   "max_len": 1475,
+   "decisions": 24875,
+   "right_victim": 0.47191959798994976,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 52,
+   "per_access": 0.9525465611128907
+  },
+  "1500+": {
+   "streams": 202,
+   "max_len": 3240,
+   "decisions": 165518,
+   "right_victim": 0.46553244964293916,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 168,
+   "per_access": 0.9336219761009223
+  }
+ },
+ "bit-PLRU": {
+  "<500": {
+   "streams": 59,
+   "max_len": 496,
+   "decisions": 2603,
+   "right_victim": 0.6515558970418748,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 23,
+   "per_access": 0.9737538047003642
+  },
+  "500-999": {
+   "streams": 127,
+   "max_len": 990,
+   "decisions": 20893,
+   "right_victim": 0.5975685636337529,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 71,
+   "per_access": 0.9503657874279873
+  },
+  "1000-1499": {
+   "streams": 88,
+   "max_len": 1475,
+   "decisions": 24875,
+   "right_victim": 0.5972663316582915,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 52,
+   "per_access": 0.9505788678899922
+  },
+  "1500+": {
+   "streams": 202,
+   "max_len": 3240,
+   "decisions": 165518,
+   "right_victim": 0.5662163631750021,
+   "no_wrong_eviction": 0,
+   "streams_with_evictions": 168,
+   "per_access": 0.9203816968481024
+  }
+ }
+}
