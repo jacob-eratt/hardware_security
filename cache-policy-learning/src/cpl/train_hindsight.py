@@ -294,6 +294,20 @@ def main(argv=None):
                     help="ABLATION (multi-set data): withhold the set identity e(a) from the model")
     ap.add_argument("--no-global", action="store_true", help="ABLATION: no global state g (it stays 0)")
     ap.add_argument("--d-set", type=int, default=16, help="size of the set identity e(a)")
+    ap.add_argument("--discrete-k", type=int, default=0,
+                    help="discrete replacement state: K states per way (cpl.model.discrete_slot); 0 = GRU state")
+    ap.add_argument("--mix-ch", type=int, default=4, help="discrete model: learned way-to-way mixing channels")
+    ap.add_argument("--d-hid", type=int, default=96, help="discrete model: transition network width")
+    ap.add_argument("--d-mlp", type=int, default=96, help="discrete model: scorer width")
+    ap.add_argument("--tau", type=float, default=1.0, help="discrete model: softmax temperature at epoch 0")
+    ap.add_argument("--tau-end", type=float, default=None,
+                    help="discrete model: temperature at the last epoch (geometric schedule; default = --tau)")
+    ap.add_argument("--hard-from", type=float, default=0.0,
+                    help="discrete model: fraction of epochs trained SOFT before the move to hard "
+                         "straight-through starts (0 = hard throughout)")
+    ap.add_argument("--hard-full", type=float, default=None,
+                    help="discrete model: fraction of epochs at which the forward is fully hard "
+                         "(linear soft->hard blend from --hard-from; default = --hard-from, a step)")
     ap.add_argument("--observed-train", action="store_true",
                     help="train and select under the observed-outcome protocol (own victim choices + corrections)")
     ap.add_argument("--certain-only", action="store_true",
@@ -329,7 +343,9 @@ def main(argv=None):
     model = build_slot_model({"d_way": args.d_way, "d_glob": args.d_glob, "use_ages": args.use_ages,
                               "ways": args.ways,
                               "num_blocks": args.num_blocks, "sets": args.s_max, "n_set_ids": args.n_set_ids,
-                              "d_set": args.d_set, "use_global": args.use_global})
+                              "d_set": args.d_set, "use_global": args.use_global,
+                              "discrete_k": args.discrete_k, "mix_ch": args.mix_ch, "d_hid": args.d_hid,
+                              "d_score": args.d_mlp, "tau": args.tau})
     if args.init_from:
         model.load_state_dict(torch.load(args.init_from, map_location="cpu", weights_only=False)["model"])
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
@@ -355,6 +371,12 @@ def main(argv=None):
     for ep in range(start_ep, args.epochs):
         t0 = time.time()
         explore = args.explore * max(0.0, 1 - ep / max(args.epochs - 1, 1))
+        if args.discrete_k:                       # soft-to-hard schedule of the discrete model
+            frac = ep / max(args.epochs - 1, 1)
+            model.tau = args.tau * ((args.tau_end or args.tau) / args.tau) ** frac
+            lo = args.hard_from; hi = args.hard_full if args.hard_full is not None else lo
+            ramp = (ep - lo * args.epochs) / max((hi - lo) * args.epochs, 1e-9)
+            model.alpha = 1.0 if ep >= hi * args.epochs else 0.0 if ep < lo * args.epochs else ramp
         incons = decs = 0; tot = 0.0
         for A, P, M, F, kw in iterate_with_victims(train, args.batch_size, rng, args.victim_labels,
                                                    args.max_tokens):
@@ -375,7 +397,8 @@ def main(argv=None):
         if args.observed_train:                                       # select on observed-outcome val
             ev = {**evaluate_observed(model, val), "free_running_acc": ev["acc"]}
             obs_txt = f" val_acc(observed)={ev['acc']:.4f}"
-        print(f"[ep {ep:>2}] explore={explore:.2f} loss={tot / max(decs, 1):.4f} "
+        disc = f" tau={model.tau:.3f} hard={model.alpha:.2f}" if args.discrete_k else ""
+        print(f"[ep {ep:>2}] explore={explore:.2f}{disc} loss={tot / max(decs, 1):.4f} "
               f"{'corrections' if args.observed_train else 'inconsistent_steps'}={incons} "
               f"val_acc(free-running)={ev.get('free_running_acc', ev['acc']):.4f}{obs_txt} "
               f"({time.time() - t0:.0f}s)", flush=True)

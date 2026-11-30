@@ -151,7 +151,17 @@ class SlotCacheModel(nn.Module):
         return (logits, torch.stack(contents, 1)) if return_contents else logits
 
 
-def build_slot_model(cfg: dict) -> SlotCacheModel:
+def build_slot_model(cfg: dict) -> nn.Module:
+    """``discrete_k`` > 0 builds the discrete-state model (cpl.model.discrete_slot)."""
+    if cfg.get("discrete_k"):
+        from cpl.model.discrete_slot import DiscreteSlotCacheModel
+        return DiscreteSlotCacheModel(num_blocks=cfg.get("num_blocks", NUM_BLOCKS), ways=cfg.get("ways", 16),
+                                      sets=cfg.get("sets", 1), k_states=cfg["discrete_k"],
+                                      mix_ch=cfg.get("mix_ch", 4), d_hid=cfg.get("d_hid", 96),
+                                      d_mlp=cfg.get("d_score", 96), use_ages=cfg.get("use_ages", False),
+                                      use_global=cfg.get("use_global", False), d_glob=cfg.get("d_glob", 16),
+                                      n_set_ids=cfg.get("n_set_ids", 0), d_set=cfg.get("d_set", 16),
+                                      tau=cfg.get("tau", 1.0))
     return SlotCacheModel(num_blocks=cfg.get("num_blocks", NUM_BLOCKS), ways=cfg.get("ways", 16),
                           sets=cfg.get("sets", 1), d_way=cfg.get("d_way", 32),
                           d_glob=cfg.get("d_glob", 32), d_mlp=cfg.get("d_mlp", 64),
@@ -159,13 +169,15 @@ def build_slot_model(cfg: dict) -> SlotCacheModel:
                           d_set=cfg.get("d_set", 16), use_global=cfg.get("use_global", True))
 
 
-def slot_from_ckpt(ck: dict) -> SlotCacheModel:
+def slot_from_ckpt(ck: dict) -> nn.Module:
     """Rebuild a cpl.train_hindsight checkpoint (old checkpoints: single-set defaults)."""
     a = ck["args"]
     m = build_slot_model({"d_way": a["d_way"], "d_glob": a["d_glob"], "use_ages": a.get("use_ages", False),
                           "ways": a.get("ways", 16),
                           "num_blocks": a.get("num_blocks", NUM_BLOCKS), "sets": a.get("s_max", 1),
                           "n_set_ids": a.get("n_set_ids", 0), "d_set": a.get("d_set", 16),
-                          "use_global": a.get("use_global", True)})
+                          "use_global": a.get("use_global", True),
+                          "discrete_k": a.get("discrete_k", 0), "mix_ch": a.get("mix_ch", 4),
+                          "d_hid": a.get("d_hid", 96), "d_score": a.get("d_mlp", 96), "tau": a.get("tau", 1.0)})
     m.load_state_dict(ck["model"])
     return m

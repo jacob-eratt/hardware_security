@@ -1,0 +1,22 @@
+[hindsight] params=46,242 ways=16 train_streams=1,989 train_access=2,983,500 sets/stream<=1 set_id=none global=OFF
+[resume] no runs/sim_disc_ages/last.pt yet; starting at epoch 0
+/home/jacob/hardware_security/cache-policy-learning/src/cpl/train_hindsight.py:394: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  incons += ch.n_incons; decs += ch.n_dec; tot += float(loss) * ch.n_dec
+[ep  0] explore=0.00 tau=1.000 hard=0.00 loss=1.6759 inconsistent_steps=0 val_acc(free-running)=0.8142 (567s)
+[ep  1] explore=0.00 tau=0.792 hard=0.00 loss=0.8529 inconsistent_steps=0 val_acc(free-running)=0.8450 (577s)
+[ep  2] explore=0.00 tau=0.627 hard=0.00 loss=0.7757 inconsistent_steps=0 val_acc(free-running)=0.8773 (571s)
+[ep  3] explore=0.00 tau=0.496 hard=0.00 loss=0.7272 inconsistent_steps=0 val_acc(free-running)=0.8727 (574s)
+[ep  4] explore=0.00 tau=0.393 hard=0.00 loss=0.6457 inconsistent_steps=0 val_acc(free-running)=0.8634 (571s)
+[ep  5] explore=0.00 tau=0.311 hard=0.00 loss=0.5624 inconsistent_steps=0 val_acc(free-running)=0.8421 (568s)
+[ep  6] explore=0.00 tau=0.246 hard=0.00 loss=0.4682 inconsistent_steps=0 val_acc(free-running)=0.8337 (568s)
+[ep  7] explore=0.00 tau=0.195 hard=0.12 loss=0.8450 inconsistent_steps=0 val_acc(free-running)=0.8465 (563s)
+[ep  8] explore=0.00 tau=0.154 hard=0.33 loss=0.6854 inconsistent_steps=0 val_acc(free-running)=0.8685 (562s)
+[ep  9] explore=0.00 tau=0.122 hard=0.54 loss=0.6721 inconsistent_steps=0 val_acc(free-running)=0.8853 (561s)
+[ep 10] explore=0.00 tau=0.097 hard=0.75 loss=0.6903 inconsistent_steps=0 val_acc(free-running)=0.8867 (565s)
+[ep 11] explore=0.00 tau=0.076 hard=0.96 loss=0.6724 inconsistent_steps=0 val_acc(free-running)=0.8962 (574s)
+[ep 12] explore=0.00 tau=0.060 hard=1.00 loss=0.6827 inconsistent_steps=0 val_acc(free-running)=0.8948 (576s)
+[ep 13] explore=0.00 tau=0.048 hard=1.00 loss=0.6576 inconsistent_steps=0 val_acc(free-running)=0.8863 (577s)
+[ep 14] explore=0.00 tau=0.038 hard=1.00 loss=0.6623 inconsistent_steps=0 val_acc(free-running)=0.8949 (521s)
+[ep 15] explore=0.00 tau=0.030 hard=1.00 loss=0.8633 inconsistent_steps=0 val_acc(free-running)=0.8715 (458s)
+[done] best_val_acc=0.8962 -> runs/sim_disc_ages/hit_summary.json

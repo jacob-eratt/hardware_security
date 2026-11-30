@@ -1,0 +1,18 @@
+200 train streams: 4,796,800 way-steps, 48,556 evictions; start state [3, 1, 4, 4, 6, 2, 1, 1, 1, 4, 6, 6, 6, 3, 2, 7]; states used {0: 127457, 1: 46210, 2: 109074, 3: 536322, 4: 1947356, 5: 583267, 6: 718475, 7: 728639} of K=8
+  transition from [own state + role]: explains 73.9336% of next states (24 contexts)
+  transition from [+ used way's state]: explains 75.6339% of next states (80 contexts)
+  transition from [+ which states the other ways hold]: explains 77.0753% of next states (8463 contexts)
+  transition from [+ how many ways hold each state]: explains 80.4351% of next states (451506 contexts)
+  transition from [+ own position + empty]: explains 89.0260% of next states (1977508 contexts)
+  no feature set explains the transitions fully; using the richest
+  victim: highest-priority state present, order [7, 5, 2, 0, 1, 6, 3, 4]: explains 78.2663%; tie-break {'leftmost': 19711, 'other': 10435, 'rightmost': 7857}
+  VERIFY on 200 val streams (300,000 accesses): extracted rule agrees with the model 77.6977%, with the labels 78.1493%
+  DIAGNOSIS (answer key): model state vs rule age (counts)
+    state 0: age 0: 56908, age 1: 13945, age 2: 13795, age 3: 42905
+    state 1: age 0: 35398, age 1: 5059, age 2: 3762, age 3: 2010
+    state 2: age 0: 32117, age 1: 11914, age 2: 11563, age 3: 53551
+    state 3: age 0: 278189, age 1: 52913, age 2: 64467, age 3: 141087
+    state 4: age 0: 1430302, age 1: 228749, age 2: 144322, age 3: 145309
+    state 5: age 0: 200928, age 1: 72696, age 2: 81874, age 3: 228138
+    state 6: age 0: 413892, age 1: 70678, age 2: 70624, age 3: 163779
+    state 7: age 0: 135967, age 1: 46126, age 2: 54545, age 3: 492488

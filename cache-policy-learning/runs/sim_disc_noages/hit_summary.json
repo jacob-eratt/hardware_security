@@ -1,0 +1,13 @@
+{
+  "params": 39714,
+  "best_val": {
+    "acc": 0.8849699842022117,
+    "logloss": 1.585033372827804,
+    "n_access": 316500
+  },
+  "base_rate_val": {
+    "hit_rate": 0.8306,
+    "acc": 0.8149,
+    "logloss": 0.4798
+  }
+}
