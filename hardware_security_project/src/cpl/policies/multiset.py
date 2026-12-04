@@ -64,6 +64,15 @@ class MultiSetCache:
         ev = p.access(block)
         return hit, ev, p.resident().index(block)
 
+    def invalidate(self, s: int, block: int) -> bool:
+        """Remove ``block`` from set ``s`` (like clflush): its way becomes empty, every other
+        way and all policy state are left as they are. Returns whether it was resident."""
+        p = self._set(s)
+        if block not in p.ways:
+            return False
+        p.ways[p.ways.index(block)] = None
+        return True
+
     def resident(self, s: int) -> list[int | None]:
         return self._set(s).resident()
 

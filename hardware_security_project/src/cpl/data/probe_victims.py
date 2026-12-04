@@ -232,6 +232,19 @@ def measure(exe, cfg, pool: int, streams: list[list[int]], tmp: Path, tag: str) 
     return rows
 
 
+class HwEngine:
+    """The hardware measurement engine (cacheprobe), one fixed set and pool per run."""
+
+    def __init__(self, exe, cfg, pool: int, tmp: Path):
+        self.exe, self.cfg, self.pool, self.tmp = exe, cfg, pool, tmp
+
+    def measure(self, streams: list[list[int]], tag: str) -> list[list[str]]:
+        return measure(self.exe, self.cfg, self.pool, streams, self.tmp, tag)
+
+    def meta(self) -> dict:
+        return {"engine": "hardware"}
+
+
 def recheck(a):
     """Re-measure the full streams of an existing probe dataset (no probes) and compare with the
     tiers it stored. A stream whose stored first measurement does not reproduce cannot be trusted
@@ -266,9 +279,9 @@ def recheck(a):
     log.info("recheck %s: %s", d, json.dumps(res))
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--config", required=True)
+def build_parser(description: str = __doc__, config_required: bool = True) -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--config", required=config_required)
     ap.add_argument("--pools", type=int, nargs="+", default=[17, 24, 32], help="lines per stream")
     ap.add_argument("--n-per-pool", type=int, default=30)
     ap.add_argument("--n-streams", type=int, default=None,
@@ -293,6 +306,11 @@ def main(argv=None):
                     help="no probing: re-measure the full streams of an existing probe dataset DIR "
                          "--base-measurements times and write DIR/recheck.parquet (per stream: tiers reproduced?)")
     ap.add_argument("--out", default=None)
+    return ap
+
+
+def main(argv=None):
+    ap = build_parser()
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("cpl.hw_stream_dataset").setLevel(logging.WARNING)
@@ -306,7 +324,14 @@ def main(argv=None):
     W, R = int(cfg["W"]), a.repeats
     pool = max(a.pools)
     out = Path(a.out); tmp = out / "_tmp"; tmp.mkdir(parents=True, exist_ok=True)
-    exe = ensure_engine()
+    run(a, HwEngine(ensure_engine(), cfg, pool, tmp), W, R, out, t0)
+
+
+def run(a, engine, W: int, R: int, out: Path, t0: float) -> dict:
+    """Generate the streams, measure them, probe the victims and write the dataset, with any
+    engine that has ``measure(streams, tag) -> token rows`` (HwEngine; SimEngine in
+    cpl.data.sim_probe_victims) and ``meta()``; optional ``extra_columns(streams)``."""
+    out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(a.seed)
     full, pools, fams = [], [], []
     ks = ([int(rng.choice(a.pools)) for _ in range(a.n_streams)] if a.n_streams is not None
@@ -317,8 +342,8 @@ def main(argv=None):
         full.append(gen_stream(rng, k, L, fam)); pools.append(k); fams.append(fam)
 
     te = time.perf_counter()
-    rows = measure(exe, cfg, pool, full, tmp, "base")
-    again = [measure(exe, cfg, pool, full, tmp, f"base{m}") for m in range(1, a.base_measurements)]
+    rows = engine.measure(full, "base")
+    again = [engine.measure(full, f"base{m}") for m in range(1, a.base_measurements)]
     engine_s = time.perf_counter() - te
     streams, dropped, unrepro = [], 0, 0
     for i, (s, r) in enumerate(zip(full, rows)):
@@ -347,7 +372,7 @@ def main(argv=None):
             break
         te = time.perf_counter()
         ps = [s.probe_stream() for s in req]; probe_acc += sum(map(len, ps))
-        rows = measure(exe, cfg, pool, ps, tmp, "probe")
+        rows = engine.measure(ps, "probe")
         engine_s += time.perf_counter() - te
         for s, r in zip(req, rows):
             s.take(r, R)
@@ -388,6 +413,8 @@ def main(argv=None):
     }
     for k in ("prefix_mismatch", "probe_low_consistency", "probe_from_l1", "retried", "validated", "validated_agree"):
         cols[f"chk_{k}"] = pa.array(np.array([s.checks[k] for s in ok], np.int32))   # per stream
+    if hasattr(engine, "extra_columns"):
+        cols.update(engine.extra_columns(ok, lst))
     pq.write_table(pa.table(cols), out / "samples.parquet")
     meta = {"generator": "cpl.data.probe_victims", "W": W, "repeats": R, "set": a.set, "pools": a.pools,
             "n_per_pool": a.n_per_pool, "n_streams": a.n_streams, "families": a.families, "split": a.split,
@@ -397,9 +424,10 @@ def main(argv=None):
             "retries": a.retries, "accept_rule": "probes taken only from clean replays",
             "status": status, "rounds": rounds, "evictions_by_pool": by_pool, "checks": tot,
             "base_accesses": sum(map(len, full)), "probe_accesses": probe_acc, "engine_seconds": round(engine_s, 1),
-            "seconds": round(time.perf_counter() - t0, 1)}
+            "seconds": round(time.perf_counter() - t0, 1), **engine.meta()}
     (out / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     log.info("done: %s", json.dumps(meta))
+    return meta
 
 
 if __name__ == "__main__":
