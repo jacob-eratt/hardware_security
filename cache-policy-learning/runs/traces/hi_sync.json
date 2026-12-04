@@ -1,0 +1,10 @@
+{
+ "reset": "sync",
+ "streams": 2000,
+ "accesses": 128762,
+ "tier_differs_alone_vs_junkA": 0.0,
+ "tier_differs_alone_vs_junkB": 0.0,
+ "tier_differs_junkA_vs_junkB": 0.0,
+ "L1-miss accesses whose tier differs in any variant": 0.0,
+ "streams with any difference": 0.0
+}

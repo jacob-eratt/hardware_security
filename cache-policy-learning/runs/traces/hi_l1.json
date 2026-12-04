@@ -1,0 +1,10 @@
+{
+ "reset": "l1",
+ "streams": 2000,
+ "accesses": 128762,
+ "tier_differs_alone_vs_junkA": 0.008185644833102934,
+ "tier_differs_alone_vs_junkB": 0.007882760441745235,
+ "tier_differs_junkA_vs_junkB": 0.00696634100122707,
+ "L1-miss accesses whose tier differs in any variant": 0.018762889206594212,
+ "streams with any difference": 0.2735
+}

@@ -1,0 +1,67 @@
+{
+  "generator": "cpl.data.probe_victims",
+  "W": 16,
+  "repeats": 16,
+  "set": 32,
+  "pools": [
+    17,
+    20,
+    24,
+    28,
+    32
+  ],
+  "n_per_pool": 30,
+  "len_range": [
+    400,
+    1200
+  ],
+  "seed": 2026,
+  "validate_pools": [
+    17
+  ],
+  "streams": 150,
+  "dropped_base": 0,
+  "status": {
+    "done": 150
+  },
+  "rounds": 568,
+  "evictions_by_pool": {
+    "17": {
+      "evictions": 1407,
+      "proven": 0,
+      "probed": 1407
+    },
+    "20": {
+      "evictions": 4580,
+      "proven": 1116,
+      "probed": 3464
+    },
+    "24": {
+      "evictions": 7969,
+      "proven": 970,
+      "probed": 6999
+    },
+    "28": {
+      "evictions": 9827,
+      "proven": 795,
+      "probed": 9032
+    },
+    "32": {
+      "evictions": 11183,
+      "proven": 696,
+      "probed": 10487
+    }
+  },
+  "checks": {
+    "prefix_compared": 14076835,
+    "prefix_mismatch": 0,
+    "probe_from_l1": 0,
+    "probe_low_consistency": 0,
+    "validated": 1381,
+    "validated_agree": 1381
+  },
+  "base_accesses": 120061,
+  "probe_accesses": 14416331,
+  "engine_seconds": 263.5,
+  "seconds": 924.0
+}

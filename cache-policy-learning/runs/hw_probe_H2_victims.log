@@ -1,0 +1,22 @@
+[hindsight] params=30,593 ways=16 train_streams=3,189 train_access=2,386,272 sets/stream<=1 set_id=none global=on
+[resume] no runs/hw_probe_H2_victims/last.pt yet; starting at epoch 0
+/home/jacob/hardware_security/cache-policy-learning/src/cpl/train_hindsight.py:372: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:820.)
+  incons += ch.n_incons; decs += ch.n_dec; tot += float(loss) * ch.n_dec
+[ep  0] explore=0.10 loss=0.0335 inconsistent_steps=0 val_acc(free-running)=0.9870 (181s)
+[ep  1] explore=0.09 loss=0.0291 inconsistent_steps=0 val_acc(free-running)=0.9885 (192s)
+[ep  2] explore=0.09 loss=0.0273 inconsistent_steps=0 val_acc(free-running)=0.9891 (198s)
+[ep  3] explore=0.08 loss=0.0254 inconsistent_steps=0 val_acc(free-running)=0.9893 (225s)
+[ep  4] explore=0.07 loss=0.0240 inconsistent_steps=0 val_acc(free-running)=0.9895 (223s)
+[ep  5] explore=0.07 loss=0.0232 inconsistent_steps=0 val_acc(free-running)=0.9909 (223s)
+[ep  6] explore=0.06 loss=0.0202 inconsistent_steps=0 val_acc(free-running)=0.9915 (224s)
+[ep  7] explore=0.05 loss=0.0193 inconsistent_steps=0 val_acc(free-running)=0.9920 (224s)
+[ep  8] explore=0.05 loss=0.0174 inconsistent_steps=0 val_acc(free-running)=0.9922 (224s)
+[ep  9] explore=0.04 loss=0.0169 inconsistent_steps=0 val_acc(free-running)=0.9927 (224s)
+[ep 10] explore=0.03 loss=0.0152 inconsistent_steps=0 val_acc(free-running)=0.9935 (225s)
+[ep 11] explore=0.03 loss=0.0146 inconsistent_steps=0 val_acc(free-running)=0.9944 (224s)
+[ep 12] explore=0.02 loss=0.0150 inconsistent_steps=0 val_acc(free-running)=0.9938 (225s)
+[ep 13] explore=0.01 loss=0.0127 inconsistent_steps=0 val_acc(free-running)=0.9938 (224s)
+[ep 14] explore=0.01 loss=0.0125 inconsistent_steps=0 val_acc(free-running)=0.9952 (225s)
+[ep 15] explore=0.00 loss=0.0113 inconsistent_steps=0 val_acc(free-running)=0.9948 (230s)
+[done] best_val_acc=0.9952 -> runs/hw_probe_H2_victims/hit_summary.json

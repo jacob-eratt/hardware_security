@@ -1,0 +1,27 @@
+# Three-tier (L1 / L2 / DRAM) per-access stream dataset for the Celeron N3450.
+# Same machine and set-up as hw_l2_celeron.yaml; the difference is that every
+# access is labelled by WHICH level served it (engine --tiers), so an L1 model
+# (6-way, 64 sets) and an L2 model (16-way, 1024 sets) can each be trained.
+#   L1D: 24 KiB, 6-way, per core.  L2: 1 MiB, 16-way, shared by cpu0+cpu1
+#   (offline cpu1).  No L3: an L2 miss goes to DRAM.
+# The congruent pool lines share one L2 set AND one L1 set (L2 set stride is a
+# multiple of the 4 KiB L1 stride), so the 6-way L1 sits in front of the set.
+# Measurement state (prefetchers via MSR 0x1A4, governor, huge pages, online
+# cpus) is recorded in meta.json["machine"].
+seed: 1234
+target: hw_celeron_tiers
+policy: unknown
+W: 16                      # L2 ways (the pool finder needs this); L1 is 6-way
+
+hw:
+  core: 0
+  repeats: 64
+  buf_mb: 256
+  tiers: true              # label every access L1 / L2 / DRAM
+  l1_fill: 32              # L1-flush lines used to calibrate the L2 tier
+  l1_ways: 6               # L1D associativity, for the engine's capacity self-test
+  l1_threshold: null       # null = auto-calibrate the L1|L2 cut each run
+  threshold: null          # null = auto-calibrate the L2|DRAM cut each run
+  min_detect: 0.6
+  force: false
+  verbose: true

@@ -1,0 +1,181 @@
+{
+  "test_dir": "../hardware_security_project/data/processed/hw_celeron_tiers_v2",
+  "split": "val",
+  "streams": 9880,
+  "true_tier_rates": {
+    "l1": 0.39073273066128333,
+    "l2": 0.339382730503074,
+    "dram": 0.2698845388356427
+  },
+  "baselines": {
+    "lru": {
+      "l1": {
+        "acc": 0.9639852295775495,
+        "exact_stream": 0.15870445344129555,
+        "hit_rate_true": 0.39073273066128333
+      },
+      "l2_on_true_misses": {
+        "acc": 0.9791379946092205,
+        "exact_stream": 0.7211538461538461,
+        "hit_rate_true": 0.5570342402791988
+      }
+    },
+    "fifo": {
+      "l1": {
+        "acc": 0.9074728591905378,
+        "exact_stream": 0.029554655870445343,
+        "hit_rate_true": 0.39073273066128333
+      },
+      "l2_on_true_misses": {
+        "acc": 0.9578345477302117,
+        "exact_stream": 0.6643724696356276,
+        "hit_rate_true": 0.5570342402791988
+      }
+    },
+    "tree_plru": {
+      "l1": {
+        "acc": 0.906555245113705,
+        "exact_stream": 0.011234817813765181,
+        "hit_rate_true": 0.39073273066128333
+      },
+      "l2_on_true_misses": {
+        "acc": 0.9570399530513993,
+        "exact_stream": 0.6343117408906883,
+        "hit_rate_true": 0.5570342402791988
+      }
+    },
+    "random": {
+      "l1": {
+        "acc": 0.8330353724405687,
+        "exact_stream": 0.0013157894736842105,
+        "hit_rate_true": 0.39073273066128333
+      },
+      "l2_on_true_misses": {
+        "acc": 0.9385799086995134,
+        "exact_stream": 0.6281376518218623,
+        "hit_rate_true": 0.5570342402791988
+      }
+    },
+    "best_chain": {
+      "l1_policy": "lru",
+      "l2_policy": "lru",
+      "acc_3way": 0.9509804231782988,
+      "acc_fast_slow": 0.9869793726683901,
+      "exact_stream_3way": 0.09696356275303644,
+      "n_access": 632074,
+      "by_pool": {
+        "pool_1_12": {
+          "acc_3way": 0.9433359467921126,
+          "acc_fast_slow": 1.0,
+          "exact_stream_3way": 0.04483230663928816,
+          "streams": 2922
+        },
+        "pool_13_16": {
+          "acc_3way": 0.9631913811246071,
+          "acc_fast_slow": 1.0,
+          "exact_stream_3way": 0.1139689578713969,
+          "streams": 2255
+        },
+        "pool_17_20": {
+          "acc_3way": 0.9531544597534445,
+          "acc_fast_slow": 0.9795569912321181,
+          "exact_stream_3way": 0.12277730736663844,
+          "streams": 2362
+        },
+        "pool_21_32": {
+          "acc_3way": 0.9466377498426979,
+          "acc_fast_slow": 0.9656679652462615,
+          "exact_stream_3way": 0.1196070055531824,
+          "streams": 2341
+        }
+      }
+    }
+  },
+  "model": {
+    "l1": {
+      "acc": 0.9999984179067641,
+      "exact_stream": 0.9998987854251012,
+      "hit_rate_true": 0.39073273066128333
+    },
+    "l2_on_true_misses": {
+      "acc": 0.9880421290982648,
+      "exact_stream": 0.7855263157894737,
+      "hit_rate_true": 0.5570342402791988
+    },
+    "composed": {
+      "acc_3way": 0.9927128785553591,
+      "acc_fast_slow": 0.9927144606485949,
+      "exact_stream_3way": 0.7854251012145749,
+      "n_access": 632074,
+      "by_pool": {
+        "pool_1_12": {
+          "acc_3way": 0.9999946664106544,
+          "acc_fast_slow": 1.0,
+          "exact_stream_3way": 0.9996577686516085,
+          "streams": 2922
+        },
+        "pool_13_16": {
+          "acc_3way": 1.0,
+          "acc_fast_slow": 1.0,
+          "exact_stream_3way": 1.0,
+          "streams": 2255
+        },
+        "pool_17_20": {
+          "acc_3way": 0.9883644274507218,
+          "acc_fast_slow": 0.9883644274507218,
+          "exact_stream_3way": 0.6312447078746825,
+          "streams": 2362
+        },
+        "pool_21_32": {
+          "acc_3way": 0.9809898657241924,
+          "acc_fast_slow": 0.9809898657241924,
+          "exact_stream_3way": 0.466894489534387,
+          "streams": 2341
+        }
+      }
+    }
+  },
+  "model_observed": {
+    "l1": {
+      "acc": 0.9999984179067641,
+      "exact_stream": 0.9998987854251012
+    },
+    "l2_on_true_misses": {
+      "acc": 0.9883018005619291,
+      "exact_stream": 0.7855263157894737
+    },
+    "composed": {
+      "acc_3way": 0.9928710878789508,
+      "acc_fast_slow": 0.9928726699721868,
+      "exact_stream_3way": 0.7854251012145749,
+      "n_access": 632074,
+      "by_pool": {
+        "pool_1_12": {
+          "acc_3way": 0.9999946664106544,
+          "acc_fast_slow": 1.0,
+          "exact_stream_3way": 0.9996577686516085,
+          "streams": 2922
+        },
+        "pool_13_16": {
+          "acc_3way": 1.0,
+          "acc_fast_slow": 1.0,
+          "exact_stream_3way": 1.0,
+          "streams": 2255
+        },
+        "pool_17_20": {
+          "acc_3way": 0.988502867690685,
+          "acc_fast_slow": 0.988502867690685,
+          "exact_stream_3way": 0.6312447078746825,
+          "streams": 2362
+        },
+        "pool_21_32": {
+          "acc_3way": 0.981518668755104,
+          "acc_fast_slow": 0.981518668755104,
+          "exact_stream_3way": 0.466894489534387,
+          "streams": 2341
+        }
+      },
+      "n_l1_hits_called_miss": 0
+    }
+  }
+}

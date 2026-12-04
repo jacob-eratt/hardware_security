@@ -31,17 +31,21 @@ def data_geometry(data_dir: str | Path) -> dict:
     (cpl.data.sim_multiset_dataset): ids < pool * sets_max, sets_max local slots, S
     global sets. ``num_blocks`` is also the padding id."""
     meta = json.loads((Path(data_dir) / "meta.json").read_text())
+    ways = int(meta.get("W", 16))                  # associativity of the modelled cache level
     if "sets_range" not in meta:
-        return {"num_blocks": NUM_BLOCKS, "s_max": 1, "n_set_ids": 0}
+        return {"num_blocks": NUM_BLOCKS, "s_max": 1, "n_set_ids": 0, "ways": ways}
     return {"num_blocks": int(meta["pool"]) * int(meta["sets_range"][1]),
-            "s_max": int(meta["sets_range"][1]), "n_set_ids": int(meta["S"])}
+            "s_max": int(meta["sets_range"][1]), "n_set_ids": int(meta["S"]), "ways": ways}
 
 
 def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int = NUM_BLOCKS):
     """Padded arrays A (line ids, pad = num_blocks), P (p_hit), M (mask), lens; for
     multi-set data also Sl (local set slot, by order of first touch) and G (global set
     index). Single-set data gets no Sl/G."""
-    df = pd.read_parquet(Path(data_dir) / "samples.parquet")
+    path = Path(data_dir) / "samples.parquet"
+    import pyarrow.parquet as pq
+    cols = [c for c in ("accesses", "p_hit", "split", "sets") if c in pq.read_schema(path).names]
+    df = pd.read_parquet(path, columns=cols)                    # only what is used (memory)
     if split is not None:
         df = df[df["split"] == split].reset_index(drop=True)
     if df.empty:
@@ -53,13 +57,16 @@ def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int
     n = len(acc)
     if max(int(a.max()) for a in acc) >= num_blocks:
         raise ValueError(f"line ids reach {max(int(a.max()) for a in acc)} but num_blocks={num_blocks}")
-    A = np.full((n, T), num_blocks, np.int64)   # pad id
-    P = np.zeros((n, T), np.float32)
-    M = np.zeros((n, T), np.float32)            # valid-position mask
+    # Stored compactly (streams are padded to the longest one, so most cells are padding);
+    # iterate() converts each batch to int64 / float32. p_hit = k/R repeats is exact in float16.
+    a_dt = np.int8 if num_blocks < 127 else np.int16 if num_blocks < 32767 else np.int32
+    A = np.full((n, T), num_blocks, a_dt)       # pad id
+    P = np.zeros((n, T), np.float16)
+    M = np.zeros((n, T), bool)                  # valid-position mask
     for i, (a, p) in enumerate(zip(acc, ph)):
         A[i, : len(a)] = a
         P[i, : len(p)] = p
-        M[i, : len(a)] = 1.0
+        M[i, : len(a)] = True
     out = {"A": A, "P": P, "M": M, "lens": lens}
     if "sets" in df.columns:
         Sl = np.zeros((n, T), np.int64); G = np.zeros((n, T), np.int64)
@@ -71,6 +78,13 @@ def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int
             G[i, : len(s)] = s
         out["Sl"], out["G"] = Sl, G
     return out
+
+
+def batch_arrays(data, j, T):
+    """(A int64, P float32, M float32) tensors for rows ``j``, cut to length T."""
+    return (torch.from_numpy(data["A"][j, :T].astype(np.int64)),
+            torch.from_numpy(data["P"][j, :T].astype(np.float32)),
+            torch.from_numpy(data["M"][j, :T].astype(np.float32)))
 
 
 def batch_sets(data, j, T) -> dict:
@@ -88,8 +102,7 @@ def iterate(data, bs, shuffle, rng):
     for s in range(0, len(idx), bs):
         j = idx[s : s + bs]
         T = int(data["lens"][j].max())
-        yield (torch.from_numpy(data["A"][j, :T]), torch.from_numpy(data["P"][j, :T]),
-               torch.from_numpy(data["M"][j, :T]), batch_sets(data, j, T))
+        yield (*batch_arrays(data, j, T), batch_sets(data, j, T))
 
 
 @torch.no_grad()
@@ -113,9 +126,9 @@ def evaluate(model, data, device, bs=1024):
 def base_rate_baseline(train, data):
     """Accuracy/log-loss of always predicting the train hit-rate (context for the model)."""
     m = train["M"] > 0
-    r = float((train["P"][m]).mean())
+    r = float(train["P"][m].astype(np.float64).mean())
     mm = data["M"] > 0
-    meas = data["P"][mm]
+    meas = data["P"][mm].astype(np.float64)
     acc = float(((meas > 0.5) == (r > 0.5)).mean())
     ll = float(-(meas * np.log(max(r, 1e-6)) + (1 - meas) * np.log(max(1 - r, 1e-6))).mean())
     return {"hit_rate": round(r, 4), "acc": round(acc, 4), "logloss": round(ll, 4)}

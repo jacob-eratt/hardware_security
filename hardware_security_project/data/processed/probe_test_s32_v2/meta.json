@@ -1,0 +1,146 @@
+{
+  "generator": "cpl.data.probe_victims",
+  "W": 16,
+  "repeats": 16,
+  "set": 32,
+  "pools": [
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32
+  ],
+  "n_per_pool": 30,
+  "n_streams": 300,
+  "families": [
+    "uniform",
+    "loop",
+    "hotcold"
+  ],
+  "split": "test",
+  "len_range": [
+    400,
+    1600
+  ],
+  "seed": 4301,
+  "validate_pools": [
+    17
+  ],
+  "streams": 300,
+  "dropped_base": 2,
+  "base_measurements": 2,
+  "dropped_base_unreproducible": 0,
+  "retries": 3,
+  "accept_rule": "probes taken only from clean replays",
+  "status": {
+    "done": 298
+  },
+  "rounds": 1349,
+  "evictions_by_pool": {
+    "17": {
+      "evictions": 1538,
+      "proven": 0,
+      "probed": 1538
+    },
+    "18": {
+      "evictions": 2472,
+      "proven": 839,
+      "probed": 1633
+    },
+    "19": {
+      "evictions": 5452,
+      "proven": 1072,
+      "probed": 4380
+    },
+    "20": {
+      "evictions": 3587,
+      "proven": 629,
+      "probed": 2958
+    },
+    "21": {
+      "evictions": 3597,
+      "proven": 593,
+      "probed": 3004
+    },
+    "22": {
+      "evictions": 3471,
+      "proven": 527,
+      "probed": 2944
+    },
+    "23": {
+      "evictions": 7832,
+      "proven": 780,
+      "probed": 7052
+    },
+    "24": {
+      "evictions": 7344,
+      "proven": 666,
+      "probed": 6678
+    },
+    "25": {
+      "evictions": 7532,
+      "proven": 719,
+      "probed": 6813
+    },
+    "26": {
+      "evictions": 6801,
+      "proven": 457,
+      "probed": 6344
+    },
+    "27": {
+      "evictions": 8394,
+      "proven": 769,
+      "probed": 7625
+    },
+    "28": {
+      "evictions": 9497,
+      "proven": 607,
+      "probed": 8890
+    },
+    "29": {
+      "evictions": 8064,
+      "proven": 492,
+      "probed": 7572
+    },
+    "30": {
+      "evictions": 8304,
+      "proven": 505,
+      "probed": 7799
+    },
+    "31": {
+      "evictions": 10369,
+      "proven": 579,
+      "probed": 9790
+    },
+    "32": {
+      "evictions": 7722,
+      "proven": 407,
+      "probed": 7315
+    }
+  },
+  "checks": {
+    "prefix_compared": 52678888,
+    "prefix_mismatch": 878,
+    "probe_from_l1": 0,
+    "probe_low_consistency": 14,
+    "validated": 1515,
+    "validated_agree": 1515,
+    "retried": 210,
+    "victim_not_found": 0
+  },
+  "base_accesses": 300199,
+  "probe_accesses": 53793523,
+  "engine_seconds": 747.1,
+  "seconds": 933.0
+}

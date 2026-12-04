@@ -42,7 +42,7 @@ import torch
 from cpl.model.hit_gru import NUM_BLOCKS
 from cpl.model.slot_cache import build_slot_model
 from cpl.observed import ObservedChooser
-from cpl.train_hits import base_rate_baseline, batch_sets, data_geometry, evaluate, load_streams
+from cpl.train_hits import base_rate_baseline, batch_arrays, batch_sets, data_geometry, evaluate, load_streams
 from cpl.utils.seed import set_seed
 
 N = NUM_BLOCKS
@@ -62,16 +62,36 @@ def next_access(A: np.ndarray, L: np.ndarray) -> np.ndarray:
     return nxt
 
 
-def iterate_with_victims(data, bs, rng, with_victims):
+def length_buckets(lens, bs, max_tokens, rng):
+    """Batches of streams of similar length: at most ``bs`` streams and at most
+    ``max_tokens`` padded steps (streams x longest stream) per batch, in random order.
+    Streams are sorted by length with random tie-breaking, so batches differ between
+    epochs; without it, one 2,000-step stream pads a whole batch of 60-step streams."""
+    order = np.lexsort((rng.random(len(lens)), lens))
+    batches, cur, cur_max = [], [], 0
+    for i in order:
+        L = int(lens[i])
+        if cur and (len(cur) + 1 > bs or (len(cur) + 1) * max(cur_max, L) > max_tokens):
+            batches.append(np.array(cur)); cur, cur_max = [], 0
+        cur.append(i); cur_max = max(cur_max, L)
+    if cur:
+        batches.append(np.array(cur))
+    return [batches[k] for k in rng.permutation(len(batches))]
+
+
+def iterate_with_victims(data, bs, rng, with_victims, max_tokens=0):
     """Like cpl.train_hits.iterate (shuffled), also yielding true victim ways when asked
-    and the set tensors (``kw``, empty for single-set data)."""
-    idx = rng.permutation(len(data["lens"]))
-    for s in range(0, len(idx), bs):
-        j = idx[s : s + bs]
+    and the set tensors (``kw``, empty for single-set data). ``max_tokens`` > 0: batch by
+    length (length_buckets) instead of uniformly at random."""
+    if max_tokens > 0:
+        groups = length_buckets(data["lens"], bs, max_tokens, rng)
+    else:
+        idx = rng.permutation(len(data["lens"]))
+        groups = [idx[s : s + bs] for s in range(0, len(idx), bs)]
+    for j in groups:
         T = int(data["lens"][j].max())
         F = data["F"][j, :T] if with_victims else None
-        yield (torch.from_numpy(data["A"][j, :T]), torch.from_numpy(data["P"][j, :T]),
-               torch.from_numpy(data["M"][j, :T]), F, batch_sets(data, j, T))
+        yield (*batch_arrays(data, j, T), F, batch_sets(data, j, T))
 
 
 class HindsightChooser:
@@ -81,8 +101,14 @@ class HindsightChooser:
     ids are unique per set), and the deadline check counts only misses in that set."""
 
     def __init__(self, A, P, M, explore: float, conf_weight: bool, Sl=None, n_blocks: int = N,
-                 own_choice: bool = False):
+                 own_choice: bool = False, certain_only: bool = False):
         self.own_choice = own_choice          # --observed-train: residency follows the model's choice
+        # --certain-only: a stream's loss stops after its first replacement decision whose victim
+        # the labels do not pin down. Until then every victim was forced, so residency AND way
+        # positions are the hardware's; after a guess they may not be (positions drift with depth,
+        # scripts/late_victims.py). Uses hit/miss labels only, no policy knowledge.
+        self.certain_only = certain_only
+        self.cut = np.zeros(A.shape[0], bool)
         self.A = A.numpy(); self.M = M.numpy() > 0
         self.N = n_blocks
         self.lab = P.numpy() > 0.5                                    # majority label
@@ -143,26 +169,28 @@ class HindsightChooser:
                 if len(where):
                     ph[i] = 1.0                                       # consistent hit
                 else:                                                 # label hit, model says absent
-                    self.n_incons += 1
+                    self.n_incons += 1; self.cut[i] = True
                     empty = np.nonzero(lines[i] == self.N)[0]
                     w = int(empty[0]) if (self.own_choice and len(empty)) else int(np.argmax(sc[i]))
                     v[i, w] = 1.0
             else:
                 if len(where):                                        # label miss, model says present
-                    self.n_incons += 1
+                    self.n_incons += 1; self.cut[i] = True
                     v[i, int(where[0])] = 1.0                         # re-fetch into the same way
                 elif (lines[i] == self.N).any():                      # fill-order naming
                     w = int(np.nonzero(lines[i] == self.N)[0][0])
                     if w not in self._allowed(i, t, lines[i]):
-                        self.n_incons += 1
+                        self.n_incons += 1; self.cut[i] = True
                     v[i, w] = 1.0
                 else:
                     al = self._allowed(i, t, lines[i])
                     if not al:
                         self.n_incons += 1
-                        al = list(range(W))
-                    elif len(al) < W:
+                        al = list(range(W)); self.cut[i] = True
+                    elif len(al) < W and not (self.certain_only and self.cut[i]):
                         allowed[i, al] = True; use[i] = self.conf[i, t]
+                    if len(al) > 1:
+                        self.cut[i] = True                            # positions uncertain from here on
                     if self.own_choice:                               # loss from hindsight, choice from the model
                         w = int(np.argmax(sc[i]))
                     else:
@@ -179,8 +207,10 @@ class HindsightChooser:
 
 
 class VictimLabelChooser:
-    """CAPACITY TESTS ON SIMULATED DATA ONLY: supervise each full-set miss with the
-    simulator's true victim way (``filled_way``). Residency then follows the true
+    """Supervise each full-set miss with its true victim way (``filled_way``): either
+    MEASURED on the hardware (probe datasets, cpl.data.probe_victims, merged by
+    scripts/merge_probe_sets.py: policy-agnostic) or, for capacity tests only, from a
+    simulator (clearly labelled simulated datasets). Residency then follows the true
     history exactly (fill-order naming makes model ways = simulator ways). Loss:
     cross-entropy of the score over ways against the true way."""
 
@@ -215,14 +245,16 @@ class VictimLabelChooser:
 
 
 def load_filled_way(data_dir, split):
-    """filled_way per stream (simulated datasets only), padded with -1, aligned with load_streams."""
+    """filled_way per stream (probe-measured or simulated datasets), padded with -1, aligned with load_streams."""
     import pandas as pd
-    df = pd.read_parquet(Path(data_dir) / "samples.parquet")
-    if "filled_way" not in df.columns:
-        raise SystemExit("--victim-labels needs a simulated dataset with ground truth (filled_way)")
+    import pyarrow.parquet as pq
+    path = Path(data_dir) / "samples.parquet"
+    if "filled_way" not in pq.read_schema(path).names:
+        raise SystemExit("--victim-labels needs a dataset with measured or simulated victims (filled_way)")
+    df = pd.read_parquet(path, columns=["filled_way", "split"])
     df = df[df["split"] == split].reset_index(drop=True)
     T = int(df["filled_way"].map(len).max())
-    F = np.full((len(df), T), -1, np.int64)
+    F = np.full((len(df), T), -1, np.int8)            # way index < 128; int8 keeps long-stream sets small
     for i, f in enumerate(df["filled_way"]):
         F[i, :len(f)] = f
     return F
@@ -264,9 +296,17 @@ def main(argv=None):
     ap.add_argument("--d-set", type=int, default=16, help="size of the set identity e(a)")
     ap.add_argument("--observed-train", action="store_true",
                     help="train and select under the observed-outcome protocol (own victim choices + corrections)")
+    ap.add_argument("--certain-only", action="store_true",
+                    help="loss only up to each stream's first decision whose victim the labels leave open")
     ap.add_argument("--init-from", default=None, help="start from this checkpoint (same geometry)")
     ap.add_argument("--max-train", type=int, default=0)
+    ap.add_argument("--max-tokens", type=int, default=0,
+                    help="batch by length: at most this many padded steps per batch (0 = random batches)")
+    ap.add_argument("--ways", type=int, default=0,
+                    help="associativity of the modelled cache level (0 = meta.json 'W', default 16)")
     ap.add_argument("--seed", type=int, default=1234)
+    ap.add_argument("--resume", action="store_true",
+                    help="continue from <run-dir>/last.pt (saved after every epoch) if it exists")
     args = ap.parse_args(argv)
 
     set_seed(args.seed); np.random.seed(args.seed)
@@ -274,6 +314,7 @@ def main(argv=None):
     run_dir = Path(args.run_dir); run_dir.mkdir(parents=True, exist_ok=True)
     geo = data_geometry(args.data_dir)
     args.num_blocks, args.s_max = geo["num_blocks"], geo["s_max"]
+    args.ways = args.ways or geo["ways"]
     args.n_set_ids = 0 if args.no_set_id else geo["n_set_ids"]
     args.use_global = not args.no_global
     train = load_streams(args.data_dir, "train", args.num_blocks)
@@ -286,27 +327,40 @@ def main(argv=None):
             train["F"] = train["F"][: args.max_train]
         assert train["F"].shape[0] == len(train["lens"])
     model = build_slot_model({"d_way": args.d_way, "d_glob": args.d_glob, "use_ages": args.use_ages,
+                              "ways": args.ways,
                               "num_blocks": args.num_blocks, "sets": args.s_max, "n_set_ids": args.n_set_ids,
                               "d_set": args.d_set, "use_global": args.use_global})
     if args.init_from:
         model.load_state_dict(torch.load(args.init_from, map_location="cpu", weights_only=False)["model"])
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"[hindsight] params={n_params:,} train_streams={len(train['lens']):,} "
+    print(f"[hindsight] params={n_params:,} ways={args.ways} train_streams={len(train['lens']):,} "
           f"train_access={int(train['M'].sum()):,} sets/stream<={args.s_max} "
           f"set_id={'e(a) over ' + str(args.n_set_ids) + ' sets' if args.n_set_ids else 'none'} "
           f"global={'on' if args.use_global else 'OFF'}"
           + (f" observed-train init={args.init_from}" if args.observed_train else ""), flush=True)
 
     best = {"acc": -1.0}
-    for ep in range(args.epochs):
+    start_ep = 0
+    last_path = run_dir / "last.pt"
+    if args.resume and last_path.exists():                 # continue exactly where the run stopped
+        ck = torch.load(last_path, map_location="cpu", weights_only=False)
+        model.load_state_dict(ck["model"]); opt.load_state_dict(ck["opt"])
+        best, start_ep = ck["best"], ck["epoch"] + 1
+        rng.bit_generator.state = ck["rng"]; np.random.set_state(ck["np_global"])
+        torch.set_rng_state(ck["torch_rng"])
+        print(f"[resume] from {last_path}: next epoch {start_ep}, best val acc so far {best['acc']:.4f}", flush=True)
+    elif args.resume:
+        print(f"[resume] no {last_path} yet; starting at epoch 0", flush=True)
+    for ep in range(start_ep, args.epochs):
         t0 = time.time()
         explore = args.explore * max(0.0, 1 - ep / max(args.epochs - 1, 1))
         incons = decs = 0; tot = 0.0
-        for A, P, M, F, kw in iterate_with_victims(train, args.batch_size, rng, args.victim_labels):
+        for A, P, M, F, kw in iterate_with_victims(train, args.batch_size, rng, args.victim_labels,
+                                                   args.max_tokens):
             ch = (VictimLabelChooser(P, M, F, args.num_blocks) if args.victim_labels
                   else HindsightChooser(A, P, M, explore, args.conf_weight, kw.get("sets"), args.num_blocks,
-                                        own_choice=args.observed_train))
+                                        own_choice=args.observed_train, certain_only=args.certain_only))
             if not args.n_set_ids:
                 kw.pop("set_ids", None)
             model(A, chooser=ch, **kw)
@@ -328,6 +382,13 @@ def main(argv=None):
         if ev["acc"] > best["acc"]:
             best = ev
             torch.save({"model": model.state_dict(), "args": vars(args)}, run_dir / "best.pt")
+        # resumable state after every epoch; written to a temp file and renamed, so a power
+        # loss mid-write leaves the previous last.pt intact
+        tmp = run_dir / "last.pt.tmp"
+        torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": ep, "best": best,
+                    "rng": rng.bit_generator.state, "np_global": np.random.get_state(),
+                    "torch_rng": torch.get_rng_state(), "args": vars(args)}, tmp)
+        tmp.replace(last_path)
 
     summary = {"params": n_params, "best_val": best, "base_rate_val": base_rate_baseline(train, val)}
     if args.test_dir:

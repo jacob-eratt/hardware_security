@@ -1,0 +1,94 @@
+{
+  "test_dir": "../hardware_security_project/data/processed/hw_celeron_tiers",
+  "split": "val",
+  "streams": 9880,
+  "true_tier_rates": {
+    "l1": 0.37342146647386226,
+    "l2": 0.356871189132918,
+    "dram": 0.2697073443932198
+  },
+  "baselines": {
+    "lru": {
+      "l1": {
+        "acc": 0.9492907476023377,
+        "exact_stream": 0.11153846153846154,
+        "hit_rate_true": 0.37342146647386226
+      },
+      "l2_on_true_misses": {
+        "acc": 0.9796386260112513,
+        "exact_stream": 0.7203441295546559,
+        "hit_rate_true": 0.5695554029350274
+      }
+    },
+    "fifo": {
+      "l1": {
+        "acc": 0.8960058474165999,
+        "exact_stream": 0.024291497975708502,
+        "hit_rate_true": 0.37342146647386226
+      },
+      "l2_on_true_misses": {
+        "acc": 0.9591131288442698,
+        "exact_stream": 0.6631578947368421,
+        "hit_rate_true": 0.5695554029350274
+      }
+    },
+    "tree_plru": {
+      "l1": {
+        "acc": 0.8984454351863864,
+        "exact_stream": 0.009919028340080972,
+        "hit_rate_true": 0.37342146647386226
+      },
+      "l2_on_true_misses": {
+        "acc": 0.9584440112714749,
+        "exact_stream": 0.6337044534412956,
+        "hit_rate_true": 0.5695554029350274
+      }
+    },
+    "random": {
+      "l1": {
+        "acc": 0.8276341061331426,
+        "exact_stream": 0.0010121457489878543,
+        "hit_rate_true": 0.37342146647386226
+      },
+      "l2_on_true_misses": {
+        "acc": 0.9401455393845128,
+        "exact_stream": 0.6281376518218623,
+        "hit_rate_true": 0.5695554029350274
+      }
+    },
+    "best_chain": {
+      "l1_policy": "lru",
+      "l2_policy": "lru",
+      "acc_3way": 0.936225821660122,
+      "acc_fast_slow": 0.9868528052095166,
+      "exact_stream_3way": 0.08350202429149797,
+      "n_access": 632074,
+      "by_pool": {
+        "pool_1_12": {
+          "acc_3way": 0.9254897568416617,
+          "acc_fast_slow": 1.0,
+          "exact_stream_3way": 0.03969883641341547,
+          "streams": 2922
+        },
+        "pool_13_16": {
+          "acc_3way": 0.9491146279765016,
+          "acc_fast_slow": 1.0,
+          "exact_stream_3way": 0.09445676274944567,
+          "streams": 2255
+        },
+        "pool_17_20": {
+          "acc_3way": 0.9392576966181027,
+          "acc_fast_slow": 0.9792273716131584,
+          "exact_stream_3way": 0.09822184589331075,
+          "streams": 2362
+        },
+        "pool_21_32": {
+          "acc_3way": 0.9342410003079106,
+          "acc_fast_slow": 0.9654671539687002,
+          "exact_stream_3way": 0.11277231952157198,
+          "streams": 2341
+        }
+      }
+    }
+  }
+}
