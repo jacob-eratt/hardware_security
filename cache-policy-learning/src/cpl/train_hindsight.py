@@ -321,6 +321,9 @@ def main(argv=None):
                     help="throttle period P: add the counter output and its loss (see module doc)")
     ap.add_argument("--counter-input", type=int, default=0,
                     help="throttle period P: give the model the counter as an input (see module doc)")
+    ap.add_argument("--psel-input", action="store_true",
+                    help="adaptive data: give the model the set-dueling selector (dataset column psel, "
+                         "midpoint from meta psel_mid) as exact bookkeeping (cpl.model.slot_cache)")
     ap.add_argument("--counter-weight", type=float, default=1.0, help="weight of the counter loss")
     ap.add_argument("--init-from", default=None, help="start from this checkpoint (same geometry)")
     ap.add_argument("--max-train", type=int, default=0)
@@ -341,6 +344,9 @@ def main(argv=None):
     args.ways = args.ways or geo["ways"]
     args.n_set_ids = 0 if args.no_set_id else geo["n_set_ids"]
     args.use_global = not args.no_global
+    args.psel_mid = 0
+    if args.psel_input:
+        args.psel_mid = int(json.loads((Path(args.data_dir) / "meta.json").read_text())["psel_mid"])
     train = load_streams(args.data_dir, "train", args.num_blocks)
     val = load_streams(args.data_dir, "val", args.num_blocks)
     if args.max_train and len(train["lens"]) > args.max_train:
@@ -354,7 +360,8 @@ def main(argv=None):
                               "ways": args.ways,
                               "num_blocks": args.num_blocks, "sets": args.s_max, "n_set_ids": args.n_set_ids,
                               "d_set": args.d_set, "use_global": args.use_global,
-                              "counter_period": args.counter_period, "counter_input": args.counter_input})
+                              "counter_period": args.counter_period, "counter_input": args.counter_input,
+                              "psel_mid": args.psel_mid})
     if args.init_from:
         model.load_state_dict(torch.load(args.init_from, map_location="cpu", weights_only=False)["model"],
                               strict=not args.counter_period)          # a new counter output starts fresh
@@ -366,6 +373,7 @@ def main(argv=None):
           f"global={'on' if args.use_global else 'OFF'}"
           + (f" counter_period={args.counter_period}" if args.counter_period else "")
           + (f" counter_input={args.counter_input}" if args.counter_input else "")
+          + (f" psel_input(mid={args.psel_mid})" if args.psel_mid else "")
           + (f" observed-train init={args.init_from}" if args.observed_train else ""), flush=True)
 
     best = {"acc": -1.0}

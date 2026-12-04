@@ -330,7 +330,8 @@ def main(argv=None):
 def run(a, engine, W: int, R: int, out: Path, t0: float) -> dict:
     """Generate the streams, measure them, probe the victims and write the dataset, with any
     engine that has ``measure(streams, tag) -> token rows`` (HwEngine; SimEngine in
-    cpl.data.sim_probe_victims) and ``meta()``; optional ``extra_columns(streams)``."""
+    cpl.data.sim_probe_victims) and ``meta()``; optional ``extra_columns(streams)`` and
+    ``decorate(rng, stream)`` (adds tokens the engine reports as L1, e.g. leader events)."""
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(a.seed)
     full, pools, fams = [], [], []
@@ -339,7 +340,10 @@ def run(a, engine, W: int, R: int, out: Path, t0: float) -> dict:
     for k in ks:
         L = int(rng.integers(a.len_min, a.len_max + 1))
         fam = str(rng.choice(a.families)) if len(a.families) > 1 else a.families[0]
-        full.append(gen_stream(rng, k, L, fam)); pools.append(k); fams.append(fam)
+        st = gen_stream(rng, k, L, fam)
+        if hasattr(engine, "decorate"):                          # e.g. leader events (cpl.data.sim_adaptive_probe)
+            st = engine.decorate(rng, st)
+        full.append(st); pools.append(k); fams.append(fam)
 
     te = time.perf_counter()
     rows = engine.measure(full, "base")

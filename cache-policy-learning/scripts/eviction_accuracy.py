@@ -83,19 +83,26 @@ def measured_history(a, hit_lab, fw, W):
     return np.asarray(hit_lab[: len(a)], bool), way, cont, ok
 
 
-def throttle_info(a, h, way, W, P):
+def throttle_info(a, h, way, W, P, psel=None, ev_dn=None, mid=0):
     """Per eviction decision (miss in a full set), from measured hit/miss only, for a policy with
-    a 1-in-P insertion throttle synced to phase 0 at stream start (miss m is kept iff
-    m % P == P - 1): (inserts until the next kept one, is a kept-and-not-yet-hit line resident)."""
-    kept = [False] * W; full = [False] * W; m = 0; out = []
+    a 1-in-P insertion throttle synced to phase 0 at stream start (throttled insertion m is kept
+    iff m % P == P - 1): (inserts until the next kept one, is a kept-and-not-yet-hit line
+    resident, mode, accesses since the last mode switch). Adaptive data (psel, ev_dn, mid): only
+    misses while psel >= mid are throttled, and ev_dn leader insertions advance the counter."""
+    kept = [False] * W; full = [False] * W; m = 0; out = []; last_sw = 0
     for t in range(len(a)):
         w = int(way[t])
+        thr = True if psel is None else psel[t] >= mid
+        if psel is not None:
+            m += int(ev_dn[t])
+            if t and (psel[t] >= mid) != (psel[t - 1] >= mid):
+                last_sw = t
         if h[t]:
             kept[w] = False
         else:
             if all(full):
-                out.append(((P - 1 - m) % P, any(kept)))
-            kept[w] = m % P == P - 1; full[w] = True; m += 1
+                out.append(((P - 1 - m) % P, any(kept), "brrip" if thr else "srrip", t - last_sw))
+            kept[w] = thr and m % P == P - 1; full[w] = True; m += int(thr)
     return out
 
 
@@ -185,7 +192,8 @@ def summarise(recs, W):
     out["by_depth"] = {b: {"n": len(rs), **{k: round(float(np.mean([r[k] for r in rs])), 4)
                                              for k in ("gru", "lru", "plru")}}
                        for b, rs in sorted(by.items(), key=lambda x: int(x[0].split("-")[0]))}
-    for key, name in (("pool", "by_pool"), ("method", "by_method"), ("kept_resident", "by_kept_resident")):
+    for key, name in (("pool", "by_pool"), ("method", "by_method"), ("kept_resident", "by_kept_resident"),
+                      ("mode", "by_mode"), ("since_switch", "by_accesses_since_switch")):
         if recs[0].get(key) is not None:
             g = {}
             for r in recs:
@@ -212,7 +220,8 @@ def main():
     ap.add_argument("--throttle-period", type=int, default=None,
                     help="policy has a 1-in-P insertion throttle synced to phase 0 at stream start "
                          "(simulated DRRIP mode A): split decisions by whether a kept, not-yet-hit "
-                         "line is resident, and report first wrong evictions the same way")
+                         "line is resident, and report first wrong evictions the same way. Adaptive "
+                         "data (psel column): also split by mode and by accesses since the last switch")
     ap.add_argument("--out", default=None)
     ap.add_argument("--per-stream", action="store_true",
                     help="also save one record per stream (length, decisions, right picks, first wrong "
@@ -251,6 +260,12 @@ def main():
             FW = load_filled_way(d, a.split)
             MT = load_col(d, a.split, "method"); pools = load_col(d, a.split, "pool")
         recs, free, dropped, exact_rows, thr = [], [], 0, set(), {}
+        PS = ED = None; mid = 0
+        if a.throttle_period:
+            import pyarrow.parquet as pq_
+            if "psel" in pq_.read_schema(Path(d) / "samples.parquet").names:
+                PS, ED = load_col(d, a.split, "psel"), load_col(d, a.split, "ev_dn")
+                mid = int(json.loads((Path(d) / "meta.json").read_text())["psel_mid"])
         row0 = 0
         for A, P, M, kw in iterate(data, a.bs, False, None):
             An, Pn, Mn = A.numpy(), P.numpy() > 0.5, M.numpy() > 0
@@ -272,7 +287,9 @@ def main():
                         keep[i] = False; dropped += 1
                 F[i, :L] = w; conts.append(c); hits.append(h)
                 if a.throttle_period:
-                    thr[row0 + i] = throttle_info(s, h, w, W, a.throttle_period)
+                    thr[row0 + i] = throttle_info(s, h, w, W, a.throttle_period,
+                                                  None if PS is None else np.asarray(PS[row0 + i]),
+                                                  None if ED is None else np.asarray(ED[row0 + i]), mid)
                 if len(set(s)) == W + 1:
                     exact_rows.add(row0 + i)
             rb = []
@@ -282,7 +299,11 @@ def main():
                 if meas:
                     r["pool"] = int(pools[r["row"]])
                 if a.throttle_period:
-                    r["until_kept"], r["kept_resident"] = thr[r["row"]][r["k"]]
+                    r["until_kept"], r["kept_resident"], md, since = thr[r["row"]][r["k"]]
+                    if PS is not None:
+                        r["mode"] = md
+                        r["since_switch"] = next(f"{lo}-{hi - 1}" for lo, hi in ((0, 16), (16, 64), (64, 256), (256, 10 ** 6))
+                                                 if lo <= since < hi)
             recs += rb
             lg, cm = model(A, return_contents=True, **kw)             # free-running
             cm = cm.numpy(); pred_hit = (lg > 0).numpy()
@@ -337,7 +358,7 @@ def main():
             print(f"  state seen in training: {g['state_seen_in_training']}")
         if "first_wrong_with_kept_line_resident" in fr:
             print(f"  first wrong eviction (free-running) with a kept line resident: {fr['first_wrong_with_kept_line_resident']}")
-        for name in ("by_pool", "by_method", "by_kept_resident"):
+        for name in ("by_pool", "by_method", "by_kept_resident", "by_mode", "by_accesses_since_switch"):
             for p, r in g.get(name, {}).items():
                 print(f"     {name[3:]} {p:>3}: n {r['n']:6d}  GRU {r['gru']:.4f}  top-2 {r['top2']:.4f}  "
                       f"LRU {r['lru']:.4f}  bit-PLRU {r['plru']:.4f}")

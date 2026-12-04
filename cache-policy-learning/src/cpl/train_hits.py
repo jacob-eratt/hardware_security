@@ -44,7 +44,10 @@ def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int
     index). Single-set data gets no Sl/G."""
     path = Path(data_dir) / "samples.parquet"
     import pyarrow.parquet as pq
-    cols = [c for c in ("accesses", "p_hit", "split", "sets") if c in pq.read_schema(path).names]
+    names = pq.read_schema(path).names
+    cols = [c for c in ("accesses", "p_hit", "split", "sets") if c in names]
+    if "psel" in names and "ev_dn" in names:
+        cols += ["psel", "ev_dn"]
     df = pd.read_parquet(path, columns=cols)                    # only what is used (memory)
     if split is not None:
         df = df[df["split"] == split].reset_index(drop=True)
@@ -77,6 +80,11 @@ def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int
             Sl[i, : len(s)] = [order[int(v)] for v in s]
             G[i, : len(s)] = s
         out["Sl"], out["G"] = Sl, G
+    if "psel" in df.columns and "ev_dn" in df.columns:          # adaptive data (cpl.data.sim_adaptive_probe): per access
+        PS = np.zeros((n, T), np.int16); ED = np.zeros((n, T), np.int16)
+        for i, (ps, ed) in enumerate(zip(df["psel"], df["ev_dn"])):
+            PS[i, : len(ps)] = ps; ED[i, : len(ed)] = ed
+        out["PS"], out["ED"] = PS, ED
     return out
 
 
@@ -88,10 +96,15 @@ def batch_arrays(data, j, T):
 
 
 def batch_sets(data, j, T) -> dict:
-    """Model keyword arguments carrying set information for rows ``j`` (empty if single-set)."""
-    if "Sl" not in data:
-        return {}
-    return {"sets": torch.from_numpy(data["Sl"][j, :T]), "set_ids": torch.from_numpy(data["G"][j, :T])}
+    """Model keyword arguments carrying set information for rows ``j`` (empty if single-set),
+    and for adaptive data the selector value and throttled leader insertions per access."""
+    kw = {}
+    if "Sl" in data:
+        kw = {"sets": torch.from_numpy(data["Sl"][j, :T]), "set_ids": torch.from_numpy(data["G"][j, :T])}
+    if "PS" in data:
+        kw["psel"] = torch.from_numpy(data["PS"][j, :T].astype(np.int64))
+        kw["ev_dn"] = torch.from_numpy(data["ED"][j, :T].astype(np.int64))
+    return kw
 
 
 def iterate(data, bs, shuffle, rng):

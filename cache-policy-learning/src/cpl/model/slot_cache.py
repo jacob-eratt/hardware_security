@@ -41,6 +41,15 @@ Design rules (each has a reason; see the spec):
                      ones while its victims are right). Assumes the counter is at phase 0
                      at stream start (measurements made after cpl.data.counter_sync).
 
+  * selector input (optional, ``psel_mid`` > 0; adaptive data, cpl.data.sim_adaptive_probe)
+                     -- exact bookkeeping, nothing learned: the set-dueling selector before
+                     each access (the dataset's ``psel`` column, from the observed leader
+                     misses), given as clamp((psel - mid + 0.5) / 16, -1, 1) to every
+                     way's update and score. The model must learn what it means (which
+                     insertion mode the follower set uses). With the counter input, only
+                     THROTTLED insertions count: the leader insertions before the access
+                     (``ev_dn``) and the model's own misses while psel >= mid.
+
 Victims are always hard (argmax), so residency is exact and P(hit) is 0 or 1. A
 trainer may override the victim decision through ``chooser`` (hindsight training,
 cpl.train_hindsight). Returns logits of P(hit).
@@ -60,12 +69,12 @@ class SlotCacheModel(nn.Module):
                  d_way: int = 32, d_glob: int = 32, d_mlp: int = 64, d_pos: int = 8,
                  use_ages: bool = False, n_set_ids: int = 0, d_set: int = 16,
                  use_global: bool = True, counter_period: int = 0,
-                 counter_input: int = 0) -> None:
+                 counter_input: int = 0, psel_mid: int = 0) -> None:
         super().__init__()
         self.N, self.W, self.S = num_blocks, ways, sets
         self.use_ages, self.use_global = use_ages, use_global
-        self.counter_input = counter_input
-        d_age = (2 + 2 * ways if use_ages else 0) + counter_input   # own (rec, ins) + set vectors, counter
+        self.counter_input, self.psel_mid = counter_input, psel_mid
+        d_age = (2 + 2 * ways if use_ages else 0) + counter_input + (1 if psel_mid else 0)
         d_e = d_set if n_set_ids else 0                  # set identity e(a)
         self.d_way, self.d_glob, self.d_e = d_way, d_glob, d_e
         self.way_pos = nn.Parameter(torch.randn(ways, d_pos) * 0.5)     # way identity
@@ -85,7 +94,8 @@ class SlotCacheModel(nn.Module):
 
     def forward(self, accesses: torch.Tensor, sets: torch.Tensor | None = None,
                 set_ids: torch.Tensor | None = None, chooser=None, return_contents: bool = False,
-                return_counter: bool = False):
+                return_counter: bool = False, psel: torch.Tensor | None = None,
+                ev_dn: torch.Tensor | None = None):
         """``accesses`` [B, T] block ids (pad = N). ``sets`` [B, T] local set slot
         0..S-1 of each access (spec §3.4; default all 0 = single set). ``set_ids`` [B, T]
         global set index, embedded as the set identity e(a) when the model has one.
@@ -137,6 +147,14 @@ class SlotCacheModel(nn.Module):
                 ins = (it[:, None, :] > it[:, :, None]).sum(-1).float() / (W - 1)
                 extra = [rec[..., None], ins[..., None],
                          rec[:, None, :].expand(-1, W, -1), ins[:, None, :].expand(-1, W, -1)]
+            if self.psel_mid:
+                if psel is None:
+                    raise ValueError("this model has a selector input; the data must carry psel")
+                ps_t = psel[:, t].long()
+                f = ((ps_t - self.psel_mid).float() + 0.5).div(16).clamp(-1, 1)
+                extra = extra + [f[:, None, None].expand(-1, W, 1)]
+                if ev_dn is not None:
+                    n_miss = n_miss + ev_dn[:, t].long()
             if self.counter_input:
                 P_ = self.counter_input
                 cnt = nn.functional.one_hot((P_ - 1 - n_miss) % P_, P_).float()
@@ -149,7 +167,8 @@ class SlotCacheModel(nn.Module):
                 pick = torch.where(empty.any(-1, keepdim=True), lowest_empty, score).argmax(-1)
                 v = nn.functional.one_hot(pick, W).float()               # fill-order naming
             hit = hit * valid.float()
-            n_miss = n_miss + ((1 - hit) * valid.float()).long()
+            thr = (ps_t >= self.psel_mid).float() if self.psel_mid else 1.0
+            n_miss = n_miss + ((1 - hit) * valid.float() * thr).long()
             e_hit = here.float() * hit[:, None]
             e_fill = v * ((1 - hit) * valid.float())[:, None]
 
@@ -187,7 +206,7 @@ def build_slot_model(cfg: dict) -> SlotCacheModel:
                           use_ages=cfg.get("use_ages", False), n_set_ids=cfg.get("n_set_ids", 0),
                           d_set=cfg.get("d_set", 16), use_global=cfg.get("use_global", True),
                           counter_period=cfg.get("counter_period", 0),
-                          counter_input=cfg.get("counter_input", 0))
+                          counter_input=cfg.get("counter_input", 0), psel_mid=cfg.get("psel_mid", 0))
 
 
 def slot_from_ckpt(ck: dict) -> SlotCacheModel:
@@ -199,6 +218,6 @@ def slot_from_ckpt(ck: dict) -> SlotCacheModel:
                           "n_set_ids": a.get("n_set_ids", 0), "d_set": a.get("d_set", 16),
                           "use_global": a.get("use_global", True),
                           "counter_period": a.get("counter_period", 0),
-                          "counter_input": a.get("counter_input", 0)})
+                          "counter_input": a.get("counter_input", 0), "psel_mid": a.get("psel_mid", 0)})
     m.load_state_dict(ck["model"])
     return m

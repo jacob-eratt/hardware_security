@@ -87,7 +87,8 @@ def main():
         if "family" not in df.columns:                          # the pilot predates --families
             df["family"] = "uniform"
         df["source"] = Path(s).name
-        dfs.append(df[COLS + ["source"]]); metas[Path(s).name] = meta
+        extra = [c for c in ("psel0", "psel", "ev_dn", "key_filled_way", "key_psel") if c in df.columns]
+        dfs.append(df[COLS + extra + ["source"]]); metas[Path(s).name] = meta
     df = pd.concat(dfs, ignore_index=True)
     if df.stream_id.duplicated().any():
         raise SystemExit("duplicate stream ids across sources")
@@ -105,6 +106,12 @@ def main():
             "splits": df.split.value_counts().to_dict(),
             "evictions": {sp: ev(df[df.split == sp]) for sp in df.split.unique()},
             "accesses": {sp: int(df[df.split == sp].accesses.map(len).sum()) for sp in df.split.unique()}}
+    for k in ("psel_mid", "psel_max", "throttle_period"):       # adaptive data: must agree across sources
+        vals = {m.get(k) for m in metas.values()}
+        if vals != {None}:
+            if len(vals) != 1:
+                raise SystemExit(f"sources disagree on {k}: {vals}")
+            meta[k] = vals.pop()
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     print(json.dumps(meta, indent=1))
 
