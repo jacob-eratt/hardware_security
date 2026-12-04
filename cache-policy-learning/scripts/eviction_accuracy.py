@@ -83,6 +83,22 @@ def measured_history(a, hit_lab, fw, W):
     return np.asarray(hit_lab[: len(a)], bool), way, cont, ok
 
 
+def throttle_info(a, h, way, W, P):
+    """Per eviction decision (miss in a full set), from measured hit/miss only, for a policy with
+    a 1-in-P insertion throttle synced to phase 0 at stream start (miss m is kept iff
+    m % P == P - 1): (inserts until the next kept one, is a kept-and-not-yet-hit line resident)."""
+    kept = [False] * W; full = [False] * W; m = 0; out = []
+    for t in range(len(a)):
+        w = int(way[t])
+        if h[t]:
+            kept[w] = False
+        else:
+            if all(full):
+                out.append(((P - 1 - m) % P, any(kept)))
+            kept[w] = m % P == P - 1; full[w] = True; m += 1
+    return out
+
+
 def load_col(data_dir, split, col):
     import pandas as pd
     from pathlib import Path
@@ -169,7 +185,7 @@ def summarise(recs, W):
     out["by_depth"] = {b: {"n": len(rs), **{k: round(float(np.mean([r[k] for r in rs])), 4)
                                              for k in ("gru", "lru", "plru")}}
                        for b, rs in sorted(by.items(), key=lambda x: int(x[0].split("-")[0]))}
-    for key, name in (("pool", "by_pool"), ("method", "by_method")):
+    for key, name in (("pool", "by_pool"), ("method", "by_method"), ("kept_resident", "by_kept_resident")):
         if recs[0].get(key) is not None:
             g = {}
             for r in recs:
@@ -193,6 +209,10 @@ def main():
     ap.add_argument("--truth", choices=["rule", "measured"], default="rule",
                     help="rule: true state from the fitted rule (grading only); measured: from the dataset's "
                          "measured filled_way (probe datasets), no rule anywhere")
+    ap.add_argument("--throttle-period", type=int, default=None,
+                    help="policy has a 1-in-P insertion throttle synced to phase 0 at stream start "
+                         "(simulated DRRIP mode A): split decisions by whether a kept, not-yet-hit "
+                         "line is resident, and report first wrong evictions the same way")
     ap.add_argument("--out", default=None)
     ap.add_argument("--per-stream", action="store_true",
                     help="also save one record per stream (length, decisions, right picks, first wrong "
@@ -230,7 +250,7 @@ def main():
             from cpl.train_hindsight import load_filled_way
             FW = load_filled_way(d, a.split)
             MT = load_col(d, a.split, "method"); pools = load_col(d, a.split, "pool")
-        recs, free, dropped, exact_rows = [], [], 0, set()
+        recs, free, dropped, exact_rows, thr = [], [], 0, set(), {}
         row0 = 0
         for A, P, M, kw in iterate(data, a.bs, False, None):
             An, Pn, Mn = A.numpy(), P.numpy() > 0.5, M.numpy() > 0
@@ -251,6 +271,8 @@ def main():
                     if (h != Pn[i, :L]).any():
                         keep[i] = False; dropped += 1
                 F[i, :L] = w; conts.append(c); hits.append(h)
+                if a.throttle_period:
+                    thr[row0 + i] = throttle_info(s, h, w, W, a.throttle_period)
                 if len(set(s)) == W + 1:
                     exact_rows.add(row0 + i)
             rb = []
@@ -259,6 +281,8 @@ def main():
                 r["row"] += row0
                 if meas:
                     r["pool"] = int(pools[r["row"]])
+                if a.throttle_period:
+                    r["until_kept"], r["kept_resident"] = thr[r["row"]][r["k"]]
             recs += rb
             lg, cm = model(A, return_contents=True, **kw)             # free-running
             cm = cm.numpy(); pred_hit = (lg > 0).numpy()
@@ -274,7 +298,9 @@ def main():
                 free.append({"row": row0 + i, "acc_hits": int((pred_hit[i, :L] == Pn[i, :L]).sum()), "n_access": L,
                              "decisions": int(dec.sum()),
                              "first_wrong": None if first is None else int(k_at[first]),
-                             "exact": (row0 + i) in exact_rows})
+                             "exact": (row0 + i) in exact_rows,
+                             "first_wrong_kept_resident": None if first is None or not a.throttle_period
+                             else bool(thr[row0 + i][int(k_at[first])][1])})
             row0 += B
         g = summarise(recs, W)
         ge = summarise([r for r in recs if r["row"] in exact_rows], W)
@@ -287,6 +313,9 @@ def main():
               "decisions_before_first_wrong_median": float(np.median(
                   [f["decisions"] if f["first_wrong"] is None else f["first_wrong"] for f in ev])) if ev else None,
               "decisions_per_stream_median": float(np.median([f["decisions"] for f in ev])) if ev else None}
+        if a.throttle_period:
+            fw_ = [f["first_wrong_kept_resident"] for f in ev if f["first_wrong"] is not None]
+            fr["first_wrong_with_kept_line_resident"] = {"yes": sum(fw_), "no": len(fw_) - sum(fw_)}
         why = "measured ways contradict hit/miss" if meas else "rule != label"
         res[d] = {"truth": a.truth, "dropped": dropped, "dropped_reason": why, "given_true_state": g,
                   "given_true_state_measured_victims_only": ge, "free_running": fr}
@@ -306,7 +335,9 @@ def main():
             print(f"     decisions {b:>8}: n {r['n']:6d}  GRU {r['gru']:.4f}  LRU {r['lru']:.4f}  bit-PLRU {r['plru']:.4f}")
         if "state_seen_in_training" in g:
             print(f"  state seen in training: {g['state_seen_in_training']}")
-        for name in ("by_pool", "by_method"):
+        if "first_wrong_with_kept_line_resident" in fr:
+            print(f"  first wrong eviction (free-running) with a kept line resident: {fr['first_wrong_with_kept_line_resident']}")
+        for name in ("by_pool", "by_method", "by_kept_resident"):
             for p, r in g.get(name, {}).items():
                 print(f"     {name[3:]} {p:>3}: n {r['n']:6d}  GRU {r['gru']:.4f}  top-2 {r['top2']:.4f}  "
                       f"LRU {r['lru']:.4f}  bit-PLRU {r['plru']:.4f}")

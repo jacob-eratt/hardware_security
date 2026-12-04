@@ -26,6 +26,16 @@ residency exactly as at observed-outcome evaluation. So the model meets its own 
 and the surprises that reveal hidden policy state. Model selection uses observed-outcome
 val accuracy. ``--init-from`` starts from a trained checkpoint of the same geometry.
 
+``--counter-period P`` (a policy with a 1-in-P insertion throttle, e.g. BRRIP, whose counter
+was synced to phase 0 at stream start, cpl.data.counter_sync): an extra loss on the model's
+counter output (cpl.model.slot_cache). Its label at access t, "insertions until the next kept
+one", is (P - 1 - misses before t) mod P: from MEASURED hit/miss only, valid when every miss
+in the measured set is a throttled insertion (followers in the throttled mode).
+A GRU did not learn mod-P counting from this loss (2 epochs: 6% right, chance 3%).
+
+``--counter-input P``: instead GIVE the model the counter as exact bookkeeping (cpl.model.
+slot_cache, like --use-ages), counted from its own misses; same phase-0 assumption.
+
     python -m cpl.train_hindsight --data-dir <stream dataset> --test-dir <independent set> \
         --epochs 15 --run-dir runs/hindsight
 """
@@ -244,6 +254,15 @@ class VictimLabelChooser:
         return torch.from_numpy(v), torch.from_numpy(ph)
 
 
+def counter_labels(P, M, period):
+    """[B, T] "insertions until the next kept one" before each access (-100 = padding):
+    (period - 1 - misses before t) mod period, misses from the measured hit/miss labels."""
+    miss = ((P <= 0.5) & (M > 0)).long()
+    before = torch.cumsum(miss, 1) - miss
+    lab = (period - 1 - before) % period
+    return torch.where(M > 0, lab, torch.full_like(lab, -100))
+
+
 def load_filled_way(data_dir, split):
     """filled_way per stream (probe-measured or simulated datasets), padded with -1, aligned with load_streams."""
     import pandas as pd
@@ -298,6 +317,11 @@ def main(argv=None):
                     help="train and select under the observed-outcome protocol (own victim choices + corrections)")
     ap.add_argument("--certain-only", action="store_true",
                     help="loss only up to each stream's first decision whose victim the labels leave open")
+    ap.add_argument("--counter-period", type=int, default=0,
+                    help="throttle period P: add the counter output and its loss (see module doc)")
+    ap.add_argument("--counter-input", type=int, default=0,
+                    help="throttle period P: give the model the counter as an input (see module doc)")
+    ap.add_argument("--counter-weight", type=float, default=1.0, help="weight of the counter loss")
     ap.add_argument("--init-from", default=None, help="start from this checkpoint (same geometry)")
     ap.add_argument("--max-train", type=int, default=0)
     ap.add_argument("--max-tokens", type=int, default=0,
@@ -329,15 +353,19 @@ def main(argv=None):
     model = build_slot_model({"d_way": args.d_way, "d_glob": args.d_glob, "use_ages": args.use_ages,
                               "ways": args.ways,
                               "num_blocks": args.num_blocks, "sets": args.s_max, "n_set_ids": args.n_set_ids,
-                              "d_set": args.d_set, "use_global": args.use_global})
+                              "d_set": args.d_set, "use_global": args.use_global,
+                              "counter_period": args.counter_period, "counter_input": args.counter_input})
     if args.init_from:
-        model.load_state_dict(torch.load(args.init_from, map_location="cpu", weights_only=False)["model"])
+        model.load_state_dict(torch.load(args.init_from, map_location="cpu", weights_only=False)["model"],
+                              strict=not args.counter_period)          # a new counter output starts fresh
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"[hindsight] params={n_params:,} ways={args.ways} train_streams={len(train['lens']):,} "
           f"train_access={int(train['M'].sum()):,} sets/stream<={args.s_max} "
           f"set_id={'e(a) over ' + str(args.n_set_ids) + ' sets' if args.n_set_ids else 'none'} "
           f"global={'on' if args.use_global else 'OFF'}"
+          + (f" counter_period={args.counter_period}" if args.counter_period else "")
+          + (f" counter_input={args.counter_input}" if args.counter_input else "")
           + (f" observed-train init={args.init_from}" if args.observed_train else ""), flush=True)
 
     best = {"acc": -1.0}
@@ -355,7 +383,7 @@ def main(argv=None):
     for ep in range(start_ep, args.epochs):
         t0 = time.time()
         explore = args.explore * max(0.0, 1 - ep / max(args.epochs - 1, 1))
-        incons = decs = 0; tot = 0.0
+        incons = decs = 0; tot = 0.0; c_ok = c_n = 0; c_tot = 0.0
         for A, P, M, F, kw in iterate_with_victims(train, args.batch_size, rng, args.victim_labels,
                                                    args.max_tokens):
             ch = (VictimLabelChooser(P, M, F, args.num_blocks) if args.victim_labels
@@ -363,13 +391,23 @@ def main(argv=None):
                                         own_choice=args.observed_train, certain_only=args.certain_only))
             if not args.n_set_ids:
                 kw.pop("set_ids", None)
-            model(A, chooser=ch, **kw)
+            model(A, chooser=ch, return_counter=bool(args.counter_period), **kw)
             if not ch.losses:
                 continue
             loss = torch.stack(ch.losses).sum() / max(ch.n_dec, 1)
+            vloss = float(loss.detach())
+            if args.counter_period:
+                cl = counter_labels(P, M, args.counter_period)
+                cg = model.counter_logits
+                c_loss = torch.nn.functional.cross_entropy(cg.reshape(-1, args.counter_period), cl.reshape(-1),
+                                                           ignore_index=-100)
+                loss = loss + args.counter_weight * c_loss
+                sel = cl >= 0
+                c_ok += int((cg.argmax(-1)[sel] == cl[sel]).sum()); c_n += int(sel.sum())
+                c_tot += float(c_loss.detach()) * int(sel.sum())
             opt.zero_grad(set_to_none=True); loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step()
-            incons += ch.n_incons; decs += ch.n_dec; tot += float(loss) * ch.n_dec
+            incons += ch.n_incons; decs += ch.n_dec; tot += vloss * ch.n_dec
         ev = evaluate(model, val, "cpu")                              # free-running, no labels
         obs_txt = ""
         if args.observed_train:                                       # select on observed-outcome val
@@ -378,6 +416,8 @@ def main(argv=None):
         print(f"[ep {ep:>2}] explore={explore:.2f} loss={tot / max(decs, 1):.4f} "
               f"{'corrections' if args.observed_train else 'inconsistent_steps'}={incons} "
               f"val_acc(free-running)={ev.get('free_running_acc', ev['acc']):.4f}{obs_txt} "
+              + (f"counter_loss={c_tot / max(c_n, 1):.4f} counter_acc(train)={c_ok / max(c_n, 1):.4f} "
+                 if args.counter_period else "") +
               f"({time.time() - t0:.0f}s)", flush=True)
         if ev["acc"] > best["acc"]:
             best = ev

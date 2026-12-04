@@ -28,6 +28,19 @@ Design rules (each has a reason; see the spec):
                      vector in way order: rules like tree-PLRU's "which pair in this
                      quarter was used less recently" compare other ways' ages.
 
+  * counter output (optional, ``counter_period`` P > 0) -- a linear read-out of the
+                     global state g BEFORE each access, predicting "insertions until the
+                     next kept one" (0..P-1) of a 1-in-P insertion throttle (BRRIP). The
+                     trainer supervises it from measured misses (cpl.train_hindsight
+                     --counter-period), which forces g to hold the counter the scorer needs.
+
+  * counter input (optional, ``counter_input`` P > 0) -- exact bookkeeping, nothing
+                     learned: "insertions until the next kept one" of a 1-in-P insertion
+                     throttle, (P - 1 - misses so far) mod P, one-hot, given to every way's
+                     update and score. Counted from the model's OWN misses (= the true
+                     ones while its victims are right). Assumes the counter is at phase 0
+                     at stream start (measurements made after cpl.data.counter_sync).
+
 Victims are always hard (argmax), so residency is exact and P(hit) is 0 or 1. A
 trainer may override the victim decision through ``chooser`` (hindsight training,
 cpl.train_hindsight). Returns logits of P(hit).
@@ -46,11 +59,13 @@ class SlotCacheModel(nn.Module):
     def __init__(self, num_blocks: int = NUM_BLOCKS, ways: int = 16, sets: int = 1,
                  d_way: int = 32, d_glob: int = 32, d_mlp: int = 64, d_pos: int = 8,
                  use_ages: bool = False, n_set_ids: int = 0, d_set: int = 16,
-                 use_global: bool = True) -> None:
+                 use_global: bool = True, counter_period: int = 0,
+                 counter_input: int = 0) -> None:
         super().__init__()
         self.N, self.W, self.S = num_blocks, ways, sets
         self.use_ages, self.use_global = use_ages, use_global
-        d_age = 2 + 2 * ways if use_ages else 0          # own (rec, ins) + set vectors
+        self.counter_input = counter_input
+        d_age = (2 + 2 * ways if use_ages else 0) + counter_input   # own (rec, ins) + set vectors, counter
         d_e = d_set if n_set_ids else 0                  # set identity e(a)
         self.d_way, self.d_glob, self.d_e = d_way, d_glob, d_e
         self.way_pos = nn.Parameter(torch.randn(ways, d_pos) * 0.5)     # way identity
@@ -65,16 +80,20 @@ class SlotCacheModel(nn.Module):
         # Unit 1 stand-in: a learned embedding of the true global set index. The set
         # decoder (spec §3.1) will produce e(a) from address bits through the same interface.
         self.set_emb = nn.Embedding(n_set_ids, d_set) if n_set_ids else None
+        self.counter_period = counter_period
+        self.counter_head = nn.Linear(d_glob, counter_period) if counter_period else None
 
     def forward(self, accesses: torch.Tensor, sets: torch.Tensor | None = None,
-                set_ids: torch.Tensor | None = None, chooser=None, return_contents: bool = False):
+                set_ids: torch.Tensor | None = None, chooser=None, return_contents: bool = False,
+                return_counter: bool = False):
         """``accesses`` [B, T] block ids (pad = N). ``sets`` [B, T] local set slot
         0..S-1 of each access (spec §3.4; default all 0 = single set). ``set_ids`` [B, T]
         global set index, embedded as the set identity e(a) when the model has one.
         ``chooser(t, way_lines, score) -> (v [B,W] one-hot victim, hit [B] 0/1)`` lets a
         trainer make the decision. Returns logits [B, T]; with ``return_contents`` also
         the line held by each way of the accessed set after every access, [B, T, W]
-        (-1 = empty). Any integer dtype is accepted (datasets store ids compactly)."""
+        (-1 = empty). With ``return_counter`` (model with a counter output) the trainer
+        reads the counter logits [B, T, P] from ``self.counter_logits``. Any integer dtype is accepted (datasets store ids compactly)."""
         accesses = accesses.long()
         sets = None if sets is None else sets.long()
         set_ids = None if set_ids is None else set_ids.long()
@@ -91,11 +110,14 @@ class SlotCacheModel(nn.Module):
         h = self.h0.expand(B, S, W, self.d_way).contiguous()
         pos = self.way_pos[None].expand(B, -1, -1)
         g = torch.zeros(B, self.d_glob, device=dev)
+        n_miss = torch.zeros(B, dtype=torch.long, device=dev)            # insertions so far (counter input)
         last_use = torch.full((B, S, W), -1.0, device=dev)               # step of last access
         ins_time = torch.full((B, S, W), -1.0, device=dev)               # step of last fill
-        out, contents = [], []
+        out, contents, glob_seq = [], [], []
         for t in range(T):
             b = accesses[:, t]
+            if return_counter:
+                glob_seq.append(g)                                          # g before access t
             valid = b != N
             s = sets[:, t]
             ls, hs = lines[ar, s], h[ar, s]                                 # [B,W], [B,W,d]
@@ -115,6 +137,10 @@ class SlotCacheModel(nn.Module):
                 ins = (it[:, None, :] > it[:, :, None]).sum(-1).float() / (W - 1)
                 extra = [rec[..., None], ins[..., None],
                          rec[:, None, :].expand(-1, W, -1), ins[:, None, :].expand(-1, W, -1)]
+            if self.counter_input:
+                P_ = self.counter_input
+                cnt = nn.functional.one_hot((P_ - 1 - n_miss) % P_, P_).float()
+                extra = extra + [cnt[:, None].expand(-1, W, -1)]
             score = self.scorer(torch.cat([hs, pos, summ, gx, empty[..., None]] + extra + exw, -1)).squeeze(-1)
             if chooser is not None:
                 v, hit = chooser(t, ls, score)
@@ -123,6 +149,7 @@ class SlotCacheModel(nn.Module):
                 pick = torch.where(empty.any(-1, keepdim=True), lowest_empty, score).argmax(-1)
                 v = nn.functional.one_hot(pick, W).float()               # fill-order naming
             hit = hit * valid.float()
+            n_miss = n_miss + ((1 - hit) * valid.float()).long()
             e_hit = here.float() * hit[:, None]
             e_fill = v * ((1 - hit) * valid.float())[:, None]
 
@@ -148,6 +175,8 @@ class SlotCacheModel(nn.Module):
             if return_contents:
                 contents.append(torch.where(ls_new == N, torch.full_like(ls_new, -1), ls_new))
         logits = torch.stack(out, 1)
+        if return_counter:
+            self.counter_logits = self.counter_head(torch.stack(glob_seq, 1))
         return (logits, torch.stack(contents, 1)) if return_contents else logits
 
 
@@ -156,7 +185,9 @@ def build_slot_model(cfg: dict) -> SlotCacheModel:
                           sets=cfg.get("sets", 1), d_way=cfg.get("d_way", 32),
                           d_glob=cfg.get("d_glob", 32), d_mlp=cfg.get("d_mlp", 64),
                           use_ages=cfg.get("use_ages", False), n_set_ids=cfg.get("n_set_ids", 0),
-                          d_set=cfg.get("d_set", 16), use_global=cfg.get("use_global", True))
+                          d_set=cfg.get("d_set", 16), use_global=cfg.get("use_global", True),
+                          counter_period=cfg.get("counter_period", 0),
+                          counter_input=cfg.get("counter_input", 0))
 
 
 def slot_from_ckpt(ck: dict) -> SlotCacheModel:
@@ -166,6 +197,8 @@ def slot_from_ckpt(ck: dict) -> SlotCacheModel:
                           "ways": a.get("ways", 16),
                           "num_blocks": a.get("num_blocks", NUM_BLOCKS), "sets": a.get("s_max", 1),
                           "n_set_ids": a.get("n_set_ids", 0), "d_set": a.get("d_set", 16),
-                          "use_global": a.get("use_global", True)})
+                          "use_global": a.get("use_global", True),
+                          "counter_period": a.get("counter_period", 0),
+                          "counter_input": a.get("counter_input", 0)})
     m.load_state_dict(ck["model"])
     return m
