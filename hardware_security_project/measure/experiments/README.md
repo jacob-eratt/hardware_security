@@ -16,3 +16,19 @@ Celeron worktree `~/hw_two_level`. C probes build with `gcc -O2 -march=native`.
 | `sweep_sets.py` | per-set sweep of all L2 sets (analysis: `cache-policy-learning/scripts/analyze_set_sweep.py`, `sweep_groups.py`, `dueling_compare.py`) |
 | `global_state_test2.py` | does traffic in other L2 sets change set 32's outcomes? |
 | `counter_test.py` | do N extra misses before each repeat change outcomes periodically (shared counter)? |
+
+# Tiger Lake L3 experiments (2026-12-04)
+
+Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a copy of
+`cpl/data/l3_engine.py`); the engine is the root-owned `/usr/local/bin/l3probe` (see
+`RESULTS_2026-12-04.md`). Results in that file.
+
+| File | What it tests |
+|---|---|
+| `tl_slice_check.py` | published 4-slice hash: same-slice vs other-slice eviction, eviction vs pool size |
+| `tl_slice_pairs.py` | target slice × pool slice eviction matrix |
+| `tl_alloc_check.py` | empty / same / other pool interleaved over time: does the L3 keep L2 victims? |
+| `tl_alloc_recover.py` | keep/drop rate after idle gaps |
+| `tl_dirty_check.py` | clean vs dirty L2 victims |
+| `tl_pusher_check.py` | explicit L2 pushers at bit 16 / 17 flips |
+| `tl_pc_check.py` | keep/drop per load instruction or global (not run yet) |

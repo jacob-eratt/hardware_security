@@ -39,6 +39,7 @@
  *                                     in: "N\n" then "L i0 .. i(L-1)" per line
  *                                     (ids index the slot's sequence lines);
  *                                     out: uint16 cycles, order [seq][repeat][t]
+ *   ops <npush> <in> <out>          program of a/l/w/f ops (see cmd_ops); w = store
  *   cond <mode> <passes>              conditioning traffic (set-dueling tests):
  *                                     1 = cyclic thrash over 1.5x L3 (favours
  *                                     thrash-resistant insertion), 2 = short-
@@ -54,6 +55,7 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#include <grp.h>
 #endif
 #include <cpuid.h>
 #include <x86intrin.h>
@@ -154,20 +156,43 @@ static int enable_lock_memory_privilege(void) {
 /* Allocate up to `mb` MiB as individual 2 MiB pages. One VirtualAlloc per page
  * succeeds even when Windows cannot find many free large pages in one request
  * (ERROR_NO_SYSTEM_RESOURCES 1450 on a fragmented machine). */
+#ifndef _WIN32
+static size_t g_thp_pages = 0;    /* pages that came from THP, not hugetlbfs */
+#endif
 static void *alloc_one_huge(void) {
 #ifdef _WIN32
     return VirtualAlloc(NULL, HUGE_SZ, MEM_COMMIT | MEM_RESERVE | MEM_LARGE_PAGES, PAGE_READWRITE);
 #else
     void *p = mmap(NULL, HUGE_SZ, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_HUGETLB, -1, 0);
-    return p == MAP_FAILED ? NULL : p;
+    if (p != MAP_FAILED) return p;
+    /* No hugetlbfs pages reserved (needs root): use a transparent huge page instead.
+     * Map 4 MiB, keep the 2 MiB-aligned half, ask for THP; alloc_buffer checks that
+     * the kernel really backed the buffer with huge pages. */
+    char *q = mmap(NULL, 2 * HUGE_SZ, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (q == MAP_FAILED) return NULL;
+    char *a = (char *)(((uintptr_t)q + HUGE_SZ - 1) & ~(uintptr_t)(HUGE_SZ - 1));
+    if (a > q) munmap(q, (size_t)(a - q));
+    if (a + HUGE_SZ < q + 2 * HUGE_SZ) munmap(a + HUGE_SZ, (size_t)(q + 2 * HUGE_SZ - (a + HUGE_SZ)));
+    if (madvise(a, HUGE_SZ, MADV_HUGEPAGE)) { munmap(a, HUGE_SZ); return NULL; }
+    g_thp_pages++;
+    return a;
 #endif
 }
+
+#ifndef _WIN32
+/* kB of anonymous memory backed by transparent huge pages in this process. */
+static long thp_kb(void) {
+    FILE *f = fopen("/proc/self/smaps_rollup", "r"); if (!f) return -1;
+    char l[256]; long kb = -1;
+    while (fgets(l, sizeof l, f)) if (sscanf(l, "AnonHugePages: %ld kB", &kb) == 1) break;
+    fclose(f); return kb;
+}
+#endif
 static int alloc_buffer(size_t mb) {
     size_t want = (mb << 20) / HUGE_SZ;
 #ifdef _WIN32
     if (GetLargePageMinimum() != HUGE_SZ || !enable_lock_memory_privilege()) {
-        fprintf(stderr, "[err] SeLockMemoryPrivilege unavailable (run measure/grant_lock_pages.ps1)
-");
+        fprintf(stderr, "[err] SeLockMemoryPrivilege unavailable (run measure/grant_lock_pages.ps1)\n");
         return 0;
     }
 #endif
@@ -178,15 +203,23 @@ static int alloc_buffer(size_t mb) {
         g_pages[g_npages] = p;
     }
     if (g_npages < 8) {   /* without 2 MiB pages bits 12..17 are unknown: refuse */
-        fprintf(stderr, "[err] only %zu x 2 MiB pages; need >= 8
-", g_npages);
+        fprintf(stderr, "[err] only %zu x 2 MiB pages; need >= 8\n", g_npages);
         return 0;
     }
     g_large = 1; g_buf = g_pages[0]; g_bufsz = g_npages * HUGE_SZ;
     for (size_t k = 0; k < g_npages; k++)
         for (size_t i = 0; i < HUGE_SZ; i += 4096) g_pages[k][i] = (char)i;
-    fprintf(stderr, "[mem] %zu x 2 MiB pages (%zu requested)
-", g_npages, want);
+#ifndef _WIN32
+    {   /* MAP_HUGETLB pages are not counted here; THP pages are and must cover the buffer */
+        long kb = thp_kb();
+        if (kb >= 0 && kb > 0 && kb < (long)(g_npages * 2048)) {
+            fprintf(stderr, "[err] only %ld kB of %zu kB in transparent huge pages\n", kb, g_npages * 2048);
+            return 0;
+        }
+        fprintf(stderr, "[mem] AnonHugePages %ld kB\n", kb);
+    }
+#endif
+    fprintf(stderr, "[mem] %zu x 2 MiB pages (%zu requested)\n", g_npages, want);
     return 1;
 }
 static inline char *line_addr(size_t i) {      /* i-th 64 B line across all pages */
@@ -213,6 +246,7 @@ static uint64_t phys_addr(void *v) {
  * Windows user mode without a kernel driver. */
 #ifndef _WIN32
 static uint64_t g_msr_orig = 0;
+static int g_msr_fd = -1;
 #endif
 static void prefetchers_disable(void) {
 #ifdef _WIN32
@@ -227,7 +261,7 @@ static void prefetchers_disable(void) {
     g_msr_orig = v;
     uint64_t nv = v | 0xF;
     if (pwrite(fd, &nv, 8, 0x1A4) != 8) { snprintf(g_prefetch_msg, sizeof g_prefetch_msg, "wrmsr 0x1A4 rejected"); close(fd); return; }
-    uint64_t rb = 0; pread(fd, &rb, 8, 0x1A4); close(fd);
+    uint64_t rb = 0; pread(fd, &rb, 8, 0x1A4); g_msr_fd = fd;   /* kept open: root is dropped later */
     g_prefetch_state = ((rb & 0xF) == 0xF) ? 0 : -1;
     snprintf(g_prefetch_msg, sizeof g_prefetch_msg, "MSR 0x1A4 0x%llx -> 0x%llx (readback 0x%llx)",
              (unsigned long long)v, (unsigned long long)nv, (unsigned long long)rb);
@@ -237,8 +271,9 @@ static void prefetchers_restore(void) {
 #ifndef _WIN32
     if (g_prefetch_state != 0) return;
     char path[64]; snprintf(path, sizeof path, "/dev/cpu/%d/msr", g_core);
-    int fd = open(path, O_RDWR); if (fd < 0) return;
-    pwrite(fd, &g_msr_orig, 8, 0x1A4); close(fd);
+    (void)path; if (g_msr_fd < 0) return;
+    if (pwrite(g_msr_fd, &g_msr_orig, 8, 0x1A4) != 8) fprintf(stderr, "[warn] MSR restore failed\n");
+    close(g_msr_fd);
 #endif
 }
 
@@ -320,11 +355,12 @@ static void make_pushers(char **out, int n, int set) {
 /* ----- calibration -------------------------------------------------------- */
 static void cmd_calib(int n, const char *path) {
     uint16_t *v = malloc(sizeof(uint16_t) * 4 * n);
-    char *push[20], *l1ev[16];
+    char *push[MAX_PUSH], *l1ev[16];
+    int np = g_l2_ways + 8 < MAX_PUSH ? g_l2_ways + 8 : MAX_PUSH;   /* > L2 ways (20 on Tiger Lake) */
     for (int k = 0; k < n; k++) {
         int set = (int)(rnd() % 2048);            /* bit 17 = 0 */
         char *x = cand(rnd() % g_npages, (int)(rnd() % 8), set);
-        make_pushers(push, 20, set);
+        make_pushers(push, np, set);
         for (int i = 0; i < 16; i++) l1ev[i] = cand(rnd() % g_npages, (int)(rnd() % 8), set ^ ((i + 1) << 6));
         /* L1: load then time */
         ld(x); _mm_mfence(); v[k] = (uint16_t)tload(x);
@@ -334,7 +370,7 @@ static void cmd_calib(int n, const char *path) {
         _mm_mfence(); v[n + k] = (uint16_t)tload(x);
         /* L3: load, push out of L1+L2 */
         ld(x); _mm_mfence();
-        for (int r = 0; r < 2; r++) for (int i = 0; i < 20; i++) ld(push[i]);
+        for (int r = 0; r < 2; r++) for (int i = 0; i < np; i++) ld(push[i]);
         _mm_mfence(); v[2 * n + k] = (uint16_t)tload(x);
         /* DRAM: flush */
         _mm_clflush(x); _mm_mfence(); v[3 * n + k] = (uint16_t)tload(x);
@@ -377,6 +413,9 @@ static int evicts_once(char **set, int n, char *x) {
         if (r & 1) for (int i = n - 1; i >= 0; i--) ld(set[i]);
         else       for (int i = 0; i < n; i++)      ld(set[i]);
         _mm_mfence();
+        /* non-inclusive L3 (Tiger Lake): candidates still in L2 neither enter nor get
+         * re-referenced in L3; push them out so every pass is an L3 access */
+        push_slot(g_cur);
     }
     push_slot(g_cur);  /* in case the traversal left X in L2 (it shares the L2 set) */
     return tload(x) > g_thr_l3dram;
@@ -408,6 +447,173 @@ static int reduce(char **C, int n, char *x, int W) {
     return n;
 }
 
+
+/* Diagnostic: eviction rate of target X by k random same-index candidates, for several k. */
+static void cmd_curve(int set, uint64_t seed, int trials, int npush) {
+    g_rng = seed * 0x9E3779B97F4A7C15ull + 1;
+    static Slot S; memset(&S, 0, sizeof S); S.npush = npush; make_pushers(S.push, npush, set); g_cur = &S;
+    int total = (int)g_npages * 8;
+    char **all = malloc(sizeof(char *) * total);
+    for (int i = 0; i < total; i++) all[i] = cand((size_t)(i / 8), i % 8, set);
+    int ks[] = {6, 12, 18, 24, 36, 48, 72, 96, 144, 200, 300, 400, 600};
+    printf("{\"ok\":1,\"set\":%d,\"curve\":[", set);
+    for (int j = 0; j < 13 && ks[j] < total; j++) {
+        double r = 0; int reps = 8;
+        for (int rep = 0; rep < reps; rep++) { shuffle_ptr(all, total); r += evict_rate(all + 1, ks[j], all[0], trials); }
+        printf("%s[%d,%.3f]", j ? "," : "", ks[j], r / reps);
+    }
+    printf("]}\n"); free(all);
+}
+
+/* classes <set> <seed> <pool> <trials> <npush> <out>
+ * Split every same-index candidate in the buffer into congruence classes (one per L3
+ * slice), robust to probabilistic eviction: take an unclassified target X and a pool E of
+ * <pool> random candidates that evicts X reliably; a candidate C is in X's class iff E
+ * (without C) evicts C in at least 80% of <trials>. Repeat until nothing is left or no
+ * pool evicts its target. out: int32 class id per candidate index (page*8+h), -1 = none.
+ * The classes are kept in memory for later commands (g_cls). */
+static int  *g_cls = NULL, g_ncls = 0, g_cls_set = -1;
+static void cmd_classes(int set, uint64_t seed, int pool, int trials, int npush, const char *path) {
+    clock_t t0 = clock();
+    g_rng = seed * 0x9E3779B97F4A7C15ull + 1;
+    static Slot S; memset(&S, 0, sizeof S); S.npush = npush; make_pushers(S.push, npush, set); g_cur = &S;
+    int total = (int)g_npages * 8;
+    char **all = malloc(sizeof(char *) * total);
+    for (int i = 0; i < total; i++) all[i] = cand((size_t)(i / 8), i % 8, set);
+    free(g_cls); g_cls = malloc(sizeof(int) * total); g_ncls = 0; g_cls_set = set;
+    for (int i = 0; i < total; i++) g_cls[i] = -1;
+    int *idx = malloc(sizeof(int) * total), sizes[64] = {0}, fails = 0;
+    char **E = malloc(sizeof(char *) * total), **E2 = malloc(sizeof(char *) * total);
+    while (g_ncls < 64 && fails < 5) {
+        int nu = 0;
+        for (int i = 0; i < total; i++) if (g_cls[i] < 0) idx[nu++] = i;
+        if (nu < 2 * g_l3_ways) break;
+        for (int i = nu - 1; i > 0; i--) { int j = (int)(rnd() % (uint64_t)(i + 1)); int t = idx[i]; idx[i] = idx[j]; idx[j] = t; }
+        char *x = all[idx[0]];
+        int ne = pool < nu - 1 ? pool : nu - 1;
+        for (int i = 0; i < ne; i++) E[i] = all[idx[1 + i]];
+        double r = evict_rate(E, ne, x, 20);
+        if (r < 0.95) { fails++; fprintf(stderr, "[classes %d] pool of %d evicts X only %.2f\n", set, ne, r); continue; }
+        /* prune E toward X's slice: drop chunks while the rest still evicts X reliably */
+        for (int G = 8; G <= 64 && ne > g_l3_ways; G *= 2) {
+            int removed = 1;
+            while (removed && ne > g_l3_ways) {
+                removed = 0;
+                for (int g = 0; g < G; g++) {
+                    int lo = (int)((long)ne * g / G), hi = (int)((long)ne * (g + 1) / G), m = 0;
+                    if (hi <= lo) continue;
+                    for (int i = 0; i < ne; i++) if (i < lo || i >= hi) E2[m++] = E[i];
+                    if (m >= g_l3_ways && evict_rate(E2, m, x, 20) >= 0.95) {
+                        memcpy(E, E2, sizeof(char *) * m); ne = m; removed = 1; break;
+                    }
+                }
+            }
+        }
+        fprintf(stderr, "[classes %d] class %d: pruned pool %d\n", set, g_ncls, ne);
+        int c = g_ncls, n = 0;
+        for (int i = 0; i < total; i++) {
+            if (g_cls[i] >= 0) continue;
+            int m = 0;
+            for (int j = 0; j < ne; j++) if (E[j] != all[i]) E2[m++] = E[j];
+            if (evict_rate(E2, m, all[i], trials) >= 0.8) { g_cls[i] = c; n++; }
+        }
+        if (n < g_l3_ways) {   /* too small to be a slice: undo, count as a failure */
+            for (int i = 0; i < total; i++) if (g_cls[i] == c) g_cls[i] = -1;
+            fails++; fprintf(stderr, "[classes %d] class of only %d\n", set, n); continue;
+        }
+        sizes[g_ncls++] = n;
+    }
+    FILE *f = fopen(path, "wb"); fwrite(g_cls, sizeof(int), (size_t)total, f); fclose(f);
+    int left = 0; for (int i = 0; i < total; i++) left += g_cls[i] < 0;
+    printf("{\"ok\":1,\"set\":%d,\"classes\":%d,\"sizes\":[", set, g_ncls);
+    for (int c = 0; c < g_ncls; c++) printf("%s%d", c ? "," : "", sizes[c]);
+    printf("],\"unclassified\":%d,\"candidates\":%d,\"ms\":%.0f}\n", left, total, 1000.0 * (clock() - t0) / CLOCKS_PER_SEC);
+    free(all); free(idx); free(E); free(E2);
+}
+
+/* pamap <out>: physical address of each 2 MiB page's first byte (uint64 per page; 0 when
+ * pagemap gives no PFN, i.e. not root). A 2 MiB page is physically contiguous, so the PA of
+ * any candidate is base + offset; the L3 slice follows from the PA. */
+static uint64_t *g_pa = NULL;
+static size_t g_pa_known = 0, g_pa_contig = 1;
+static void read_pas(void) {
+    g_pa = calloc(g_npages, sizeof(uint64_t));
+    for (size_t k = 0; k < g_npages; k++) {
+        g_pa[k] = phys_addr(g_pages[k]);
+        g_pa_known += g_pa[k] != 0;
+        /* spot-check contiguity: last 4 KiB of the page must be base + 2 MiB - 4 KiB */
+        if (g_pa[k] && phys_addr(g_pages[k] + HUGE_SZ - 4096) != g_pa[k] + HUGE_SZ - 4096) g_pa_contig = 0;
+    }
+}
+static void cmd_pamap(const char *path) {
+    size_t known = g_pa_known, contiguous = g_pa_contig;
+    FILE *f = fopen(path, "wb"); if (!f) { printf("{\"ok\":0,\"err\":\"open\"}\n"); return; }
+    fwrite(g_pa, sizeof(uint64_t), g_npages, f); fclose(f);
+    printf("{\"ok\":1,\"pages\":%zu,\"known\":%zu,\"contiguous\":%zu}\n", g_npages, known, contiguous);
+}
+
+static void cmd_evsel(int set, int trials, int npush, const char *in, const char *out) {
+    static Slot S; memset(&S, 0, sizeof S); S.npush = npush; make_pushers(S.push, npush, set); g_cur = &S;
+    FILE *fi = fopen(in, "r"), *fo = fopen(out, "w");
+    if (!fi || !fo) { if (fi) fclose(fi); if (fo) fclose(fo); printf("{\"ok\":0,\"err\":\"open\"}\n"); return; }
+    static char buf[65536]; static char *E[MAX_POOL]; int rows = 0, total = (int)g_npages * 8;
+    while (fgets(buf, sizeof buf, fi)) {
+        char *p = buf, *e; long v; int n = 0; char *x = NULL;
+        while ((v = strtol(p, &e, 10)), e != p) {
+            p = e;
+            if (v < 0 || v >= total) continue;
+            char *a = cand((size_t)(v / 8), (int)(v % 8), set);
+            if (!x) x = a; else if (n < MAX_POOL) E[n++] = a;
+        }
+        if (!x) continue;
+        fprintf(fo, "%.4f\n", evict_rate(E, n, x, trials)); rows++;
+    }
+    fclose(fi); fclose(fo);
+    printf("{\"ok\":1,\"rows\":%d}\n", rows);
+}
+
+static char **g_setpush[4096];
+static inline void push_set(int set, int npush) {
+    if (!g_setpush[set]) {
+        g_setpush[set] = malloc(sizeof(char *) * MAX_PUSH);
+        uint64_t save = g_rng; g_rng = 0xC0FFEEull + (uint64_t)set * 0x9E3779B97F4A7C15ull;
+        make_pushers(g_setpush[set], MAX_PUSH, set);
+        g_rng = save;
+    }
+    for (int p = 0; p < g_push_passes; p++)
+        for (int i = 0; i < npush; i++) ld(g_setpush[set][i]);
+    _mm_mfence();
+}
+static void cmd_ops(int npush, const char *in, const char *out) {
+    if (npush < 1 || npush > MAX_PUSH) { printf("{\"ok\":0,\"err\":\"npush\"}\n"); return; }
+    FILE *fi = fopen(in, "r");
+    if (!fi) { printf("{\"ok\":0,\"err\":\"open in\"}\n"); return; }
+    long N = 0; if (fscanf(fi, "%ld", &N) != 1 || N <= 0 || N > 50000000) { fclose(fi); printf("{\"ok\":0,\"err\":\"N\"}\n"); return; }
+    char *op = malloc((size_t)N); int *st = malloc(sizeof(int) * (size_t)N); char **ad = malloc(sizeof(char *) * (size_t)N);
+    long na = 0, total = (long)g_npages * 8;
+    for (long i = 0; i < N; i++) {
+        char c; int set; long idx;
+        if (fscanf(fi, " %c %d %ld", &c, &set, &idx) != 3 || set < 0 || set >= 4096 || idx < 0 || idx >= total
+            || (c != 'a' && c != 'l' && c != 'f' && c != 'w')) {
+            fclose(fi); free(op); free(st); free(ad); printf("{\"ok\":0,\"err\":\"bad op %ld\"}\n", i); return;
+        }
+        op[i] = c; st[i] = set; ad[i] = cand((size_t)(idx / 8), (int)(idx % 8), set); na += c == 'a';
+    }
+    fclose(fi);
+    uint16_t *t = malloc(sizeof(uint16_t) * (size_t)(na ? na : 1)); long k = 0;
+    clock_t t0 = clock();
+    for (long i = 0; i < N; i++) {
+        if (op[i] == 'f') { _mm_clflush(ad[i]); _mm_mfence(); continue; }
+        if (op[i] == 'a') t[k++] = (uint16_t)tload(ad[i]);
+        else if (op[i] == 'w') { *(volatile char *)ad[i] += 1; _mm_mfence(); }   /* store: line becomes dirty */
+        else { ld(ad[i]); _mm_mfence(); }
+        push_set(st[i], npush);
+    }
+    double ms = 1000.0 * (clock() - t0) / CLOCKS_PER_SEC;
+    FILE *fo = fopen(out, "wb"); if (fo) { fwrite(t, 2, (size_t)na, fo); fclose(fo); }
+    free(op); free(st); free(ad); free(t);
+    printf("{\"ok\":%d,\"ops\":%ld,\"timed\":%ld,\"ms\":%.1f}\n", fo != NULL, N, na, ms);
+}
 static void cmd_evset(int set, int pool, int nseq, int nreset, int npush, uint64_t seed) {
     if (g_nslots >= MAX_SLOTS || nseq + nreset > MAX_LINES || npush > MAX_PUSH || pool > MAX_POOL) {
         printf("{\"ok\":0,\"err\":\"limits\"}\n"); return;
@@ -576,6 +782,16 @@ int main(int argc, char **argv) {
     char geo[4096]; cpuid_geometry(geo, sizeof geo);
     if (!alloc_buffer(buf_mb)) { printf("{\"ok\":0,\"err\":\"no large pages\"}\n"); return 1; }
     prefetchers_disable();
+#ifndef _WIN32
+    read_pas();
+    {   /* run as the sudo caller from here on: root was only needed for the setup above */
+        const char *u = getenv("SUDO_UID"), *g = getenv("SUDO_GID");
+        if (geteuid() == 0 && u && g) {
+            if (setgroups(0, NULL) || setgid((gid_t)atoi(g)) || setuid((uid_t)atoi(u))) { fprintf(stderr, "[err] cannot drop root\n"); return 1; }
+            fprintf(stderr, "[priv] dropped root to uid %s\n", u);
+        }
+    }
+#endif
     fprintf(stderr, "[prefetch] %s\n", g_prefetch_msg);
     printf("{\"ok\":1,\"ready\":1}\n");
 
@@ -590,7 +806,7 @@ int main(int argc, char **argv) {
                    "\"prefetchers_disabled\":%d,\"prefetch_msg\":\"%s\",\"phys_addr_available\":%d,"
                    "\"thr_l2l3\":%u,\"thr_l3dram\":%u,\"push_passes\":%d}\n",
                    geo, sib, g_core, g_large, g_bufsz >> 20, g_prefetch_state == 0, g_prefetch_msg,
-                   phys_addr(g_buf) != 0, g_thr_l2l3, g_thr_l3dram, g_push_passes);
+                   g_pa_known > 0, g_thr_l2l3, g_thr_l3dram, g_push_passes);
         } else if (!strcmp(cmd, "setthr")) {
             unsigned x, y; if (sscanf(line, "%*s %u %u", &x, &y) == 2) { g_thr_l2l3 = x; g_thr_l3dram = y; }
             printf("{\"ok\":1,\"thr_l2l3\":%u,\"thr_l3dram\":%u}\n", g_thr_l2l3, g_thr_l3dram);
@@ -613,6 +829,24 @@ int main(int argc, char **argv) {
         } else if (!strcmp(cmd, "seqs")) {
             int slot, rid, R; if (sscanf(line, "%*s %d %d %d %511s %511s", &slot, &rid, &R, a, b) == 5) cmd_seqs(slot, rid, R, a, b);
             else printf("{\"ok\":0}\n");
+        } else if (!strcmp(cmd, "classes")) {
+            int set, pool, tr, np; unsigned long long seed;
+            if (sscanf(line, "%*s %d %llu %d %d %d %511s", &set, &seed, &pool, &tr, &np, a) == 6)
+                cmd_classes(set, seed, pool, tr, np, a);
+            else printf("{\"ok\":0}\n");
+        } else if (!strcmp(cmd, "pamap")) {
+            if (sscanf(line, "%*s %511s", a) == 1) cmd_pamap(a); else printf("{\"ok\":0}\n");
+        } else if (!strcmp(cmd, "evsel")) {
+            int set, tr, np;
+            if (sscanf(line, "%*s %d %d %d %511s %511s", &set, &tr, &np, a, b) == 5) cmd_evsel(set, tr, np, a, b);
+            else printf("{\"ok\":0}\n");
+        } else if (!strcmp(cmd, "ops")) {
+            int np;
+            if (sscanf(line, "%*s %d %511s %511s", &np, a, b) == 3) cmd_ops(np, a, b);
+            else printf("{\"ok\":0}\n");
+        } else if (!strcmp(cmd, "curve")) {
+            int set, tr, np; unsigned long long seed;
+            if (sscanf(line, "%*s %d %llu %d %d", &set, &seed, &tr, &np) == 4) cmd_curve(set, seed, tr, np); else printf("{\"ok\":0}\n");
         } else if (!strcmp(cmd, "cond")) {
             int m, p; if (sscanf(line, "%*s %d %d", &m, &p) == 2) cmd_cond(m, p); else printf("{\"ok\":0}\n");
         } else printf("{\"ok\":0,\"err\":\"unknown command\"}\n");
