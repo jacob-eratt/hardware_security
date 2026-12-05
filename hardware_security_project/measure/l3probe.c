@@ -572,6 +572,52 @@ static void cmd_evsel(int set, int trials, int npush, const char *in, const char
     printf("{\"ok\":1,\"rows\":%d}\n", rows);
 }
 
+/* ----- performance counters (Linux): L2 eviction outcome, read with rdpmc ------------------ */
+#ifndef _WIN32
+#include <linux/perf_event.h>
+#include <sys/syscall.h>
+#define NPMC 3
+/* Tiger Lake raw codes: L2_LINES_OUT.SILENT, L2_LINES_OUT.NON_SILENT, L2_LINES_IN.ALL */
+static const uint64_t g_pmc_cfg[NPMC] = {0x1f2, 0x2f2, 0x1ff1};
+static struct perf_event_mmap_page *g_pmc_pg[NPMC];
+static int g_pmc_ok = 0;
+static void pmc_open(void) {
+    for (int i = 0; i < NPMC; i++) {
+        struct perf_event_attr at; memset(&at, 0, sizeof at);
+        at.type = PERF_TYPE_RAW; at.size = sizeof at; at.config = g_pmc_cfg[i];
+        at.exclude_kernel = 1; at.exclude_hv = 1; at.pinned = 1;
+        int fd = (int)syscall(SYS_perf_event_open, &at, 0, -1, -1, 0);
+        if (fd < 0) { fprintf(stderr, "[pmc] perf_event_open failed (perf_event_paranoid?)\n"); return; }
+        void *pg = mmap(NULL, (size_t)sysconf(_SC_PAGESIZE), PROT_READ, MAP_SHARED, fd, 0);
+        if (pg == MAP_FAILED) { fprintf(stderr, "[pmc] mmap failed\n"); return; }
+        g_pmc_pg[i] = (struct perf_event_mmap_page *)pg;
+    }
+    for (int i = 0; i < NPMC; i++)
+        if (!g_pmc_pg[i]->cap_user_rdpmc || !g_pmc_pg[i]->index) { fprintf(stderr, "[pmc] rdpmc not available\n"); return; }
+    g_pmc_ok = 1;
+    fprintf(stderr, "[pmc] on: l2_lines_out.silent, l2_lines_out.non_silent, l2_lines_in.all\n");
+}
+static inline uint64_t pmc_read(int i) {
+    volatile struct perf_event_mmap_page *pg = g_pmc_pg[i];
+    uint32_t seq; int64_t v;
+    do {
+        seq = pg->lock; __asm__ volatile("" ::: "memory");
+        uint32_t idx = pg->index; v = pg->offset;
+        if (idx) {
+            int64_t c = (int64_t)__rdpmc((int)idx - 1);
+            int sh = 64 - pg->pmc_width; c = (int64_t)((uint64_t)c << sh) >> sh; v += c;
+        }
+        __asm__ volatile("" ::: "memory");
+    } while (pg->lock != seq);
+    return (uint64_t)v;
+}
+#else
+#define NPMC 3
+static int g_pmc_ok = 0;
+static void pmc_open(void) {}
+static inline uint64_t pmc_read(int i) { (void)i; return 0; }
+#endif
+
 static char **g_setpush[4096];
 static inline void push_set(int set, int npush) {
     if (!g_setpush[set]) {
@@ -590,20 +636,23 @@ static void cmd_ops(int npush, const char *in, const char *out) {
     if (!fi) { printf("{\"ok\":0,\"err\":\"open in\"}\n"); return; }
     long N = 0; if (fscanf(fi, "%ld", &N) != 1 || N <= 0 || N > 50000000) { fclose(fi); printf("{\"ok\":0,\"err\":\"N\"}\n"); return; }
     char *op = malloc((size_t)N); int *st = malloc(sizeof(int) * (size_t)N); char **ad = malloc(sizeof(char *) * (size_t)N);
-    long na = 0, total = (long)g_npages * 8;
+    long na = 0, nc = 0, total = (long)g_npages * 8;
     for (long i = 0; i < N; i++) {
         char c; int set; long idx;
         if (fscanf(fi, " %c %d %ld", &c, &set, &idx) != 3 || set < 0 || set >= 4096 || idx < 0 || idx >= total
-            || (c != 'a' && c != 'l' && c != 'f' && c != 'w')) {
+            || (c != 'a' && c != 'l' && c != 'f' && c != 'w' && c != 'c')) {
             fclose(fi); free(op); free(st); free(ad); printf("{\"ok\":0,\"err\":\"bad op %ld\"}\n", i); return;
         }
-        op[i] = c; st[i] = set; ad[i] = cand((size_t)(idx / 8), (int)(idx % 8), set); na += c == 'a';
+        op[i] = c; st[i] = set; ad[i] = cand((size_t)(idx / 8), (int)(idx % 8), set); na += c == 'a'; nc += c == 'c';
     }
     fclose(fi);
     uint16_t *t = malloc(sizeof(uint16_t) * (size_t)(na ? na : 1)); long k = 0;
+    uint64_t *pm = malloc(sizeof(uint64_t) * NPMC * (size_t)(nc ? nc : 1)); long kc = 0;
+    if (nc && !g_pmc_ok) { free(op); free(st); free(ad); free(t); free(pm); printf("{\"ok\":0,\"err\":\"pmc off\"}\n"); return; }
     clock_t t0 = clock();
     for (long i = 0; i < N; i++) {
         if (op[i] == 'f') { _mm_clflush(ad[i]); _mm_mfence(); continue; }
+        if (op[i] == 'c') { _mm_mfence(); for (int j = 0; j < NPMC; j++) pm[kc++] = pmc_read(j); continue; }   /* counters, no push */
         if (op[i] == 'a') t[k++] = (uint16_t)tload(ad[i]);
         else if (op[i] == 'w') { *(volatile char *)ad[i] += 1; _mm_mfence(); }   /* store: line becomes dirty */
         else { ld(ad[i]); _mm_mfence(); }
@@ -611,7 +660,9 @@ static void cmd_ops(int npush, const char *in, const char *out) {
     }
     double ms = 1000.0 * (clock() - t0) / CLOCKS_PER_SEC;
     FILE *fo = fopen(out, "wb"); if (fo) { fwrite(t, 2, (size_t)na, fo); fclose(fo); }
-    free(op); free(st); free(ad); free(t);
+    if (nc) { char pp[600]; snprintf(pp, sizeof pp, "%s.pmc", out); FILE *fp = fopen(pp, "wb");
+              if (fp) { fwrite(pm, 8, (size_t)kc, fp); fclose(fp); } }
+    free(op); free(st); free(ad); free(t); free(pm);
     printf("{\"ok\":%d,\"ops\":%ld,\"timed\":%ld,\"ms\":%.1f}\n", fo != NULL, N, na, ms);
 }
 static void cmd_evset(int set, int pool, int nseq, int nreset, int npush, uint64_t seed) {
@@ -792,6 +843,7 @@ int main(int argc, char **argv) {
         }
     }
 #endif
+    pmc_open();
     fprintf(stderr, "[prefetch] %s\n", g_prefetch_msg);
     printf("{\"ok\":1,\"ready\":1}\n");
 

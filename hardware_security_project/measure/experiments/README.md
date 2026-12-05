@@ -41,7 +41,21 @@ Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a cop
 | `tl_duel_stream.py` | long continuous streams: followers only vs with leader-set trials mixed in |
 | `tl_duel_dose.py` | follower drop vs number of leader-set items per 32 follower trials |
 | `tl_duel_events.py` | fresh vs reused lines in the leader sets; recovery from drop mode |
+| `tl_counter.py` | counter probes split over calls (confused by the start-of-call transient) |
+| `tl_epoch.py` | long stream with sparse leader bursts: is the switch immediate or at epoch ends? (immediate) |
+| `tl_ladder.py` | fresh-line ladder after reuse hits on a tight 58-line working set |
+| `tl_dead_check.py` | dead lines vs lines with an L2 hit; `series` = both over time in one call |
+| `tl_pmu_check.py` | core counters around whole engine calls (swamped by the engine's own parsing) |
+| `tl_pmc_trial.py` | per-trial core counters (engine op `c`): the L2 sends victims out in both modes |
+| `tl_cbox_scan.py` | scan of raw L3 (CBox) counter codes, system-wide (unusable: noise, and it changes the mode) |
+| `tl_counter2.py` | keep signal (spread / tight reuse), relaxation, threshold vs keep time |
+| `tl_counter3.py` | two-sided ladder after spread-reuse hold phases |
+| `tl_firsthit.py` | first hits vs repeat hits as keep evidence; `margin` = fresh lines left to flip |
+| `tl_decay.py` | margin decay with follower traffic vs idle time |
 
 Fix the clocks first: `sudo bash ../fix_clocks.sh on` (lasts until reboot; `off` restores).
+Scripts using the engine's counter op `c` (`tl_pmc_trial.py`) need
+`sudo sysctl kernel.perf_event_paranoid=2` or lower (until reboot); `tl_pmu_check.py` and
+`tl_cbox_scan.py` count with `perf` and need 0.
 Scripts from `tl_latency_check.py` on assume fixed clocks; the earlier ones used the 120-cycle
 threshold, which is wrong when clocks vary.

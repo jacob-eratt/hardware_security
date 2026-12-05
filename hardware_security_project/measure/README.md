@@ -70,3 +70,8 @@ SCHED_FIFO, then drops root. Python driver: `src/cpl/data/l3_engine.py`; experim
 - **Fix the clocks before timing** (`sudo bash fix_clocks.sh on`, until reboot; `off` restores). With
   the core and the L3 clocks floating, L3 hits can be slower than the threshold and read as DRAM.
 - To remove root access: `sudo rm /etc/sudoers.d/l3probe /usr/local/bin/l3probe`.
+- `ops` op `c` reads three core counters with rdpmc (`L2_LINES_OUT.SILENT` 0x1f2,
+  `L2_LINES_OUT.NON_SILENT` 0x2f2, `L2_LINES_IN.ALL` 0x1ff1, user mode only) into `<out>.pmc`
+  (uint64 triples); Python: `L3Engine.ops_pmc`. Needs `kernel.perf_event_paranoid` <= 2; the engine
+  opens the counters after dropping root and reports `[pmc] on` on stderr.
+- After changing `l3probe.c`, rebuild in `~/l3_checks` and run `install_root.sh` again.

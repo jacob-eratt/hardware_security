@@ -98,6 +98,15 @@ class L3Engine:
         self.cmd(f"ops {npush} {fi} {fo}")
         return np.fromfile(fo, dtype=np.uint16)
 
+    def ops_pmc(self, prog, npush: int = 32):
+        """Like ops, and op 'c' (set/idx ignored, give 0 0) snapshots the L2 eviction counters.
+        Returns (cycles per 'a', counters per 'c' as an (n, 3) uint64 array with columns
+        l2_lines_out.silent, l2_lines_out.non_silent, l2_lines_in.all). Needs
+        kernel.perf_event_paranoid <= 2 (user-only counting)."""
+        t = self.ops(prog, npush)
+        pm = np.fromfile(str(self.dir / "prog.out") + ".pmc", dtype=np.uint64).reshape(-1, 3)
+        return t, pm
+
     def evsel(self, set_: int, rows, trials: int = 10, npush: int = 32) -> np.ndarray:
         """rows: list of (x, [e1..ek]); eviction rate of x by the e's, per row."""
         fi, fo = self.dir / "evsel.txt", self.dir / "evsel.out"
