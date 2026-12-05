@@ -52,6 +52,13 @@ Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a cop
 | `tl_counter3.py` | two-sided ladder after spread-reuse hold phases |
 | `tl_firsthit.py` | first hits vs repeat hits as keep evidence; `margin` = fresh lines left to flip |
 | `tl_decay.py` | margin decay with follower traffic vs idle time |
+| `tl_weights.py` | ladders with 0 / 16 / 48 fresh lines and chain items per step: range and weights |
+| `tl_follower_reuse.py` | follower trials with 0, 1, 2 re-reads before the ladder: does follower reuse count? |
+| `tl_aging.py` | margin after N follower trials (keep side); first hits needed after 2000 fresh lines (drop side) |
+| `tl_firsthit_dose.py` | first hits needed to flip drop back to keep, in steps of 1–16 |
+| `tl_evict_vs_insert.py` | fresh lines pushing out reused vs unreused lines: when does drop evidence count? |
+| `tl_repl.py` | eviction order inside one exact L3 set: survival of the first line vs later insertions |
+| `tl_repl_sweep.py` | that survival for all 4096 indexes in two processes: any dueling of the insertion policy? |
 
 Fix the clocks first: `sudo bash ../fix_clocks.sh on` (lasts until reboot; `off` restores).
 Scripts using the engine's counter op `c` (`tl_pmc_trial.py`) need
