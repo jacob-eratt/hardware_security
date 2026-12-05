@@ -38,7 +38,37 @@ def data_geometry(data_dir: str | Path) -> dict:
             "s_max": int(meta["sets_range"][1]), "n_set_ids": int(meta["S"]), "ways": ways}
 
 
-def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int = NUM_BLOCKS):
+# Per-access side inputs (cpl.data.tl_l3_stream_dataset adaptive data): leader-set driver events
+# since the previous access. Given to the GRU as log1p(count) / 4.
+SIDE_COLS = ("drv_fresh", "drv_hits")
+
+
+def side_dim_of(data_dir: str | Path) -> int:
+    import pyarrow.parquet as pq
+    names = pq.read_schema(Path(data_dir) / "samples.parquet").names
+    return sum(c in names for c in SIDE_COLS) if all(c in names for c in SIDE_COLS) else 0
+
+
+HINT_COLS = ("hm_pred", "hm_fb")   # --hint: hand-written model's prediction (without / with past outcomes)
+OUTCOME_DIM = 3   # --feed-outcomes: previous access hit; this line seen before; this line's last access hit
+
+
+def outcome_inputs(acc: np.ndarray, ph: np.ndarray) -> np.ndarray:
+    """Per access, facts known before it happens (measured outcomes of earlier accesses only):
+    [previous access in the stream hit, this line was accessed before, this line's last access hit]."""
+    out = np.zeros((len(acc), OUTCOME_DIM), np.float32)
+    last = {}
+    for t, (a, p) in enumerate(zip(acc, ph)):
+        if t:
+            out[t, 0] = ph[t - 1]
+        if a in last:
+            out[t, 1] = 1.0; out[t, 2] = last[a]
+        last[a] = p
+    return out
+
+
+def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int = NUM_BLOCKS,
+                 use_side: bool = True, feed_outcomes: bool = False, hint: bool = False):
     """Padded arrays A (line ids, pad = num_blocks), P (p_hit), M (mask), lens; for
     multi-set data also Sl (local set slot, by order of first touch) and G (global set
     index). Single-set data gets no Sl/G."""
@@ -48,6 +78,12 @@ def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int
     cols = [c for c in ("accesses", "p_hit", "split", "sets") if c in names]
     if "psel" in names and "ev_dn" in names:
         cols += ["psel", "ev_dn"]
+    cols += [c for c in SIDE_COLS if c in names and use_side]
+    if hint:
+        missing = [c for c in HINT_COLS if c not in names]
+        if missing:
+            raise ValueError(f"--hint: {data_dir} has no {missing} (measure/experiments/tl_hand_model_features.py)")
+        cols += list(HINT_COLS)
     df = pd.read_parquet(path, columns=cols)                    # only what is used (memory)
     if split is not None:
         df = df[df["split"] == split].reset_index(drop=True)
@@ -85,6 +121,23 @@ def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int
         for i, (ps, ed) in enumerate(zip(df["psel"], df["ev_dn"])):
             PS[i, : len(ps)] = ps; ED[i, : len(ed)] = ed
         out["PS"], out["ED"] = PS, ED
+    if use_side and all(c in df.columns for c in SIDE_COLS):
+        SD = np.zeros((n, T, len(SIDE_COLS)), np.float16)
+        for k, c in enumerate(SIDE_COLS):
+            for i, v in enumerate(df[c]):
+                SD[i, : len(v), k] = np.log1p(np.asarray(v, np.float32)) / 4
+        out["SD"] = SD
+    if feed_outcomes:   # appended after the driver inputs (or alone)
+        OF = np.zeros((n, T, OUTCOME_DIM), np.float16)
+        for i, (a, p) in enumerate(zip(acc, ph)):
+            OF[i, : len(a)] = outcome_inputs(a, p)
+        out["SD"] = np.concatenate([out["SD"], OF], -1) if "SD" in out else OF
+    if hint:            # appended last
+        HD = np.zeros((n, T, len(HINT_COLS)), np.float16)
+        for k, c in enumerate(HINT_COLS):
+            for i, v in enumerate(df[c]):
+                HD[i, : len(v), k] = np.asarray(v, np.float32)
+        out["SD"] = np.concatenate([out["SD"], HD], -1) if "SD" in out else HD
     return out
 
 
@@ -104,6 +157,8 @@ def batch_sets(data, j, T) -> dict:
     if "PS" in data:
         kw["psel"] = torch.from_numpy(data["PS"][j, :T].astype(np.int64))
         kw["ev_dn"] = torch.from_numpy(data["ED"][j, :T].astype(np.int64))
+    if "SD" in data:
+        kw["side"] = torch.from_numpy(data["SD"][j, :T].astype(np.float32))
     return kw
 
 
@@ -162,6 +217,11 @@ def main(argv=None):
     ap.add_argument("--eval-only", action="store_true",
                     help="skip training; load a model and evaluate (e.g. clean model on noisy data)")
     ap.add_argument("--load", default=None, help="checkpoint to evaluate (default: <run-dir>/best.pt)")
+    ap.add_argument("--no-side", action="store_true", help="ignore per-access side inputs (ablation)")
+    ap.add_argument("--feed-outcomes", action="store_true",
+                    help="also input the measured outcomes of earlier accesses (online prediction)")
+    ap.add_argument("--hint", action="store_true",
+                    help="also input the hand-written model's predictions (columns hm_pred, hm_fb)")
     args = ap.parse_args(argv)
 
     set_seed(args.seed)
@@ -171,12 +231,14 @@ def main(argv=None):
 
     geo = data_geometry(args.data_dir)
     args.num_blocks, args.n_set_ids = geo["num_blocks"], geo["n_set_ids"]
-    train = load_streams(args.data_dir, "train", geo["num_blocks"])
-    val = load_streams(args.data_dir, "val", geo["num_blocks"])
+    args.side_dim = (0 if args.no_side else side_dim_of(args.data_dir)) + (OUTCOME_DIM if args.feed_outcomes else 0)         + (len(HINT_COLS) if args.hint else 0)
+    train = load_streams(args.data_dir, "train", geo["num_blocks"], not args.no_side, args.feed_outcomes, args.hint)
+    val = load_streams(args.data_dir, "val", geo["num_blocks"], not args.no_side, args.feed_outcomes, args.hint)
     if train is None:
         raise SystemExit("no 'train' split in --data-dir")
     model = build_hit_model({"hidden": args.hidden, "layers": args.layers,
-                             "num_blocks": args.num_blocks, "n_set_ids": args.n_set_ids}).to(device)
+                             "num_blocks": args.num_blocks, "n_set_ids": args.n_set_ids,
+                             "side_dim": args.side_dim}).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     bce = torch.nn.BCEWithLogitsLoss(reduction="none")
     n_params = sum(p.numel() for p in model.parameters())
@@ -209,7 +271,7 @@ def main(argv=None):
     if args.test_dir:
         if not args.eval_only:
             model.load_state_dict(torch.load(run_dir / "best.pt", map_location=device)["model"])
-        test = load_streams(args.test_dir, None, geo["num_blocks"])   # whole fresh set
+        test = load_streams(args.test_dir, None, geo["num_blocks"], not args.no_side, args.feed_outcomes, args.hint)   # whole fresh set
         te = evaluate(model, test, device)
         summary["independent_test"] = te
         summary["base_rate_test"] = base_rate_baseline(train, test)

@@ -4,8 +4,13 @@ Fitted to the tl_victim.py traces (exact sets, safe pushers, engine npush 0) wit
   - 12 ways, 2-bit age per line; empty ways are filled first (leftmost)
   - victim: leftmost line of age 3; if none, all ages +1 until one is 3
   - insertion age 2, but 1 if this miss needed aging, or if after the insertion no line of age 3 is left
-  - hit (L3 hit, the line moves to L2): age 0; the later L2 write-back of a line still present changes
-    nothing
+  - hit (L3 hit, the line moves to L2): in a full set age 0, except a hit on an age-3 line, which
+    gets age 1 (QLRU hit map 3->1, 2/1/0->0); while the set has empty ways, age 1. The later L2
+    write-back of a line still present changes nothing.
+Exact on the measured victim traces (tl_victim.py, tl_hit_trace.py, fixed set hash; 2 of 3366 probes
+wrong); 99.6% of probes on 40 random programs in full sets (tl_hit_trace.py @scenarios, 2026-12-05,
+was 99.4% with hit -> 0). Searched: victim choice, age-dependent hit maps, aging before/after
+insertions and hits (QLRU family); none fits better.
 Baselines for comparison: FIFO and SRRIP (insert 2, hit 0).
 """
 W = 12
@@ -26,9 +31,9 @@ class L3Set:
         """A line arrives from L2 (after its L3 lookup). Returns 'hit' or the evicted line (None = empty way)."""
         self.clock += 1
         if line in self.tag:
-            if self.kind != "fifo":
+            if self.kind == "srrip":
                 self.age[self.tag.index(line)] = 0
-            return "hit"
+            return "hit"                  # tl: the write-back of a present line changes nothing
         if None in self.tag:
             i, v, aged = self.tag.index(None), None, False
         elif self.kind == "fifo":
@@ -46,9 +51,13 @@ class L3Set:
         return v
 
     def lookup(self, line):
-        """L3 lookup for a load: True if present (a hit, which updates the age)."""
+        """L3 lookup for a load: True if present (a hit, which updates the age: 0 when the set is
+        full, 1 while it still has empty ways; tl_hit_trace.py)."""
         if line in self.tag:
-            if self.kind != "fifo":
+            if self.kind == "tl":
+                i = self.tag.index(line)
+                self.age[i] = 1 if None in self.tag else (1 if self.age[i] == 3 else 0)
+            elif self.kind != "fifo":
                 self.age[self.tag.index(line)] = 0
             return True
         return False

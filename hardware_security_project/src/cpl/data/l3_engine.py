@@ -34,9 +34,11 @@ SLICE_BITS_4 = (
 
 
 # The per-slice set index is PA bits 6-16 plus one hashed bit (not PA bit 17): the parity of these
-# bits, measured by measure/experiments/tl_index_hash.py (bits 17-30 varied; bits above 30 were
-# constant in the buffer, so they may also take part). Equivalent masks differ by the slice-hash bits.
-HALF_BITS = (18, 22, 26, 29)
+# bits, measured by measure/experiments/tl_index_hash.py. Equivalent masks differ by the slice-hash
+# bits. The first fit (bits 31-33 constant in that buffer) gave (18, 22, 26, 29), which is wrong for
+# buffers where bits 31-33 vary (403 of 1227 evictions unexplained); a refit with bits 17-33 varying
+# gave (18, 22, 26, 30), which explains both recordings equally well (38 and 18 unexplained).
+HALF_BITS = (18, 22, 26, 30)
 
 
 def half_of(pa: np.ndarray, bits=HALF_BITS) -> np.ndarray:

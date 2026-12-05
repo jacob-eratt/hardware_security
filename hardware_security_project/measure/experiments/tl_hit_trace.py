@@ -7,6 +7,11 @@ trial, so probes do not overflow the L2 set). Prints which names are present aft
 line that disappeared at each step. Writes tl_hit_trace.json.
 
     NPUSH=0 python tl_hit_trace.py [trials] [scenario ...]
+    NPUSH=0 python tl_hit_trace.py [trials] @scenarios.json   (dict name -> {"seq": [...], "c0": first cut})
+      writes <scenarios>_out.json
+    FOLLOWER=1 ...: run in a follower set instead, with a keep-mode driver step (load 29 new lines in one
+      leader set, then reload the previous step's 29: first L3 hits) before every load; writes
+      <scenarios>_follower_out.json
 """
 import json
 import os
@@ -15,10 +20,11 @@ import sys
 import numpy as np
 
 from cpl.data.l3_engine import L3Engine, set_of
-from tl_counter import THR, A_SETS
+from tl_counter import THR, A_SETS, REST
 
 SAFE = (0x400, 0xC00)
 NPUSH = int(os.environ.get("NPUSH", "0"))
+FOLLOWER = os.environ.get("FOLLOWER", "0") == "1"
 A = [f"A{i}" for i in range(12)]
 X = [f"X{i}" for i in range(1, 25)]
 SCEN = {
@@ -33,20 +39,35 @@ SCEN = {
 def main():
     trials = int(sys.argv[1]) if len(sys.argv) > 1 else 3
     names = sys.argv[2:] or list(SCEN)
+    scen, c0s, outf = SCEN, {}, "tl_hit_trace.json"
+    if names and names[0].startswith("@"):                  # scenarios from a file (e.g. random programs)
+        f = names[0][1:]; d = json.load(open(f))
+        scen = {k: v["seq"] for k, v in d.items()}; c0s = {k: v.get("c0", 12) for k, v in d.items()}
+        names, outf = list(d), f.replace(".json", "_follower_out.json" if FOLLOWER else "_out.json")
     rng = np.random.default_rng(391)
     out = {}
     with L3Engine() as e:
         n = e.npages * 8
-        T = int(rng.choice(A_SETS))
+        T = int(rng.choice(REST if FOLLOWER else A_SETS))
+        DRV = int(rng.choice(A_SETS))                       # keep driver: chain in one leader set
+        chain = [None]
+
+        def drive():
+            if not FOLLOWER:
+                return []
+            new = [int(x) for x in rng.integers(n, size=29)]
+            ops = [("l", DRV, x) for x in new] + ([("l", DRV, x) for x in chain[0]] if chain[0] else [])
+            chain[0] = new
+            return ops
         gs = set_of(e.phys(T, np.arange(n)))
         same = np.where(gs == int(gs[int(rng.integers(n))]))[0]
 
         def ins(a):
-            return [("l", T, a)] + [("l", T ^ int(rng.choice(SAFE)), int(i)) for i in rng.integers(n, size=28)]
+            return drive() + [("l", T, a)] + [("l", T ^ int(rng.choice(SAFE)), int(i)) for i in rng.integers(n, size=28)]
 
         for sc in names:
-            seq = SCEN[sc]
-            c0 = 12
+            seq = scen[sc]
+            c0 = c0s.get(sc, 12)
             prev, res = None, []
             for c in range(c0, len(seq) + 1):
                 used = list(dict.fromkeys(seq[:c]))
@@ -76,7 +97,7 @@ def main():
                 prev = now | ({seq[c - 1]} if seq[c - 1] not in now else set())
                 prev = now
             out[sc] = {"seq": seq, "cuts": res}
-    json.dump(out, open("tl_hit_trace.json", "w"))
+    json.dump(out, open(outf, "w"))
 
 
 if __name__ == "__main__":

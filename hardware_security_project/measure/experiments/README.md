@@ -65,12 +65,19 @@ Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a cop
 | `tl_l2_flip.py`, `tl_l2_push.py`, `tl_l2_index.py`, `tl_l2_mode.py`, `tl_l2_mix.py`, `tl_l2_recipe.py`, `tl_l2_group.py` | why targets survived pushers (single vs mixed flips, counts, groups): L1 pinning by helper loads |
 | `tl_lat_levels.py`, `tl_lat_hist.py` | L1 / L2 / L3 / DRAM latency histograms (`NPUSH` env sets helper loads) |
 | `tl_index_bit.py` | single PA bits as the 12th set-index bit (none) |
-| `tl_index_hash.py`, `tl_index_hash_fit.py` | overfill trials and an exhaustive XOR-mask search: index bit = parity of PA 18, 22, 26, 29 |
+| `tl_index_hash.py`, `tl_index_hash_fit.py` | overfill trials and an exhaustive XOR-mask search: index bit = parity of PA 18, 22, 26, 29 (refit 12-05 with PA bits 31–33 varying: 18, 22, 26, 30) |
 | `tl_capacity.py` | lines kept of M = 4–14 in one exact set (dead / reused / mixed) |
 | `tl_victim.py` | victim order in one exact set after k insertions, with reuse; `x` probes the new lines |
-| `tl_hit_trace.py` | full victim sequences for hit scenarios (during fill, repeated, at age 3, on a fresh line) |
+| `tl_hit_trace.py` | full victim sequences for hit scenarios; `@file.json` runs given scenarios, `FOLLOWER=1` runs them in a follower set held in keep mode |
+| `tl_trace_eval.py` | scores the in-set model on the victim / hit-trace JSONs, with trial-to-trial disagreement |
 | `tl_policy_model.py` | the written-down in-set policy (and FIFO / SRRIP baselines) |
-| `tl_policy_check.py`, `tl_policy_eval.py` | random insert/reuse programs in one set (`PREFILL`, `REPEAT` env) and their scoring |
+| `tl_policy_check.py`, `tl_policy_eval.py`, `tl_policy_eval_stream.py` | random insert/reuse programs in one set (`PREFILL`, `REPEAT` env) and their scoring |
+| `tl_drop_npush.py` | drop-mode storage vs number of L2 pushers |
+| `tl_follower_victim.py` | victim test in follower sets with a keep or drop driver step before each insertion |
+| `tl_counter_fit.py` | fits the keep/drop counter on adaptive recordings; hand-written model with and without past outcomes |
+| `tl_hand_model_features.py` | adds the hand-written model's predictions (`hm_pred`, `hm_fb`) to a dataset as hint inputs |
+| `tl_counter_probe.py` | direct counter thresholds: fresh lines to drop (`NS` env), keep steps × reloads to keep (`KR` env) |
+| `tl_multiset_program.py` | `record` / `eval`: random programs over 3 leader + 6 follower sets, mode driven by their own traffic |
 
 Fix the clocks first: `sudo bash ../fix_clocks.sh on` (lasts until reboot; `off` restores).
 Scripts using the engine's counter op `c` (`tl_pmc_trial.py`) need
