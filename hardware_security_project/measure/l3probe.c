@@ -40,6 +40,12 @@
  *                                     (ids index the slot's sequence lines);
  *                                     out: uint16 cycles, order [seq][repeat][t]
  *   ops <npush> <in> <out>          program of a/l/w/f ops (see cmd_ops); w = store
+ *   hset <set> <rel> <nseq> <nreset> <npush> <seed>
+ *                                     (--gb-page) a slot of lines that share L3 set
+ *                                     <set> (bits 6..17) and relative slice <rel> by the
+ *                                     published Tiger Lake slice hash: no search
+ *   hcheck <slot> <trials>            eviction rate of the slot's target by k formula-
+ *                                     congruent lines vs k lines of the other slices
  *   cond <mode> <passes>              conditioning traffic (set-dueling tests):
  *                                     1 = cyclic thrash over 1.5x L3 (favours
  *                                     thrash-resistant insertion), 2 = short-
@@ -106,7 +112,7 @@ static int      g_prefetch_state = -1;   /* -1 unknown/unavailable, 0 disabled o
 static char     g_prefetch_msg[256] = "not attempted";
 
 /* geometry from CPUID leaf 4 (filled in main) */
-static int g_l3_ways = 12, g_l3_sets = 32768, g_l2_ways = 10, g_l2_sets = 2048;
+static int g_l3_ways = 12, g_l3_sets = 32768, g_l2_ways = 10, g_l2_sets = 2048, g_l1_ways = 12;
 
 typedef struct {
     int set;                       /* per-slice set index (bits 6..17)         */
@@ -298,6 +304,7 @@ static void cpuid_geometry(char *json, size_t cap) {
         first = 0;
         if (level == 3) { g_l3_ways = ways; g_l3_sets = sets; }
         if (level == 2) { g_l2_ways = ways; g_l2_sets = sets; }
+        if (level == 1 && type == 1) g_l1_ways = ways;          /* L1 data cache */
     }
     n += snprintf(json + n, cap - n, "]");
     __cpuid_count(0x1A, 0, a, b, c, d);
@@ -355,18 +362,21 @@ static void make_pushers(char **out, int n, int set) {
 /* ----- calibration -------------------------------------------------------- */
 static void cmd_calib(int n, const char *path) {
     uint16_t *v = malloc(sizeof(uint16_t) * 4 * n);
-    char *push[MAX_PUSH], *l1ev[16];
-    int np = g_l2_ways + 8 < MAX_PUSH ? g_l2_ways + 8 : MAX_PUSH;   /* > L2 ways (20 on Tiger Lake) */
+    /* helper lines: 2x the ways of the level they must evict from (CPUID geometry) */
+    int np = 2 * g_l2_ways > MAX_PUSH ? MAX_PUSH : 2 * g_l2_ways;
+    int ne = 2 * g_l1_ways > 31 ? 31 : 2 * g_l1_ways;
+    char *push[MAX_PUSH], *l1ev[31];
     for (int k = 0; k < n; k++) {
         int set = (int)(rnd() % 2048);            /* bit 17 = 0 */
         char *x = cand(rnd() % g_npages, (int)(rnd() % 8), set);
         make_pushers(push, np, set);
-        for (int i = 0; i < 16; i++) l1ev[i] = cand(rnd() % g_npages, (int)(rnd() % 8), set ^ ((i + 1) << 6));
+        /* same L1 set (address bits 6..11), other L2 sets (bits 12..16 differ) */
+        for (int i = 0; i < ne; i++) l1ev[i] = cand(rnd() % g_npages, (int)(rnd() % 8), set ^ ((i + 1) << 6));
         /* L1: load then time */
         ld(x); _mm_mfence(); v[k] = (uint16_t)tload(x);
         /* L2: load, evict from L1 with lines in the same L1 set but other L2 sets */
         ld(x); _mm_mfence();
-        for (int r = 0; r < 2; r++) for (int i = 0; i < 16; i++) ld(l1ev[i]);
+        for (int r = 0; r < 2; r++) for (int i = 0; i < ne; i++) ld(l1ev[i]);
         _mm_mfence(); v[n + k] = (uint16_t)tload(x);
         /* L3: load, push out of L1+L2 */
         ld(x); _mm_mfence();
@@ -687,6 +697,93 @@ static void cmd_evset(int set, int pool, int nseq, int nreset, int npush, uint64
            1000.0 * (clock() - t0) / CLOCKS_PER_SEC);
 }
 
+/* ----- 1 GiB page + published slice hash (Tiger Lake) -------------------- */
+/* Gerlach, Schwarz, Faross, Schwarz, IEEE S&P 2024 (see REFERENCES.md): the 4-slice Tiger Lake
+ * slice function is linear; bit 0 = parity(pa & SLICE_H0), bit 1 = parity(pa & SLICE_H1).
+ * Within one 1 GiB page the physical bits 0..29 equal the virtual offset and bits 30+ are fixed,
+ * so they only XOR a constant into the slice: two lines of the page share an L3 set and slice
+ * iff their offsets share bits 6..17 and give the same slice_of(). The absolute slice number
+ * stays unknown (relative slice 0..3) and is not needed. hcheck tests the formula by eviction. */
+#define B_(n) (1ull << (n))
+#define SLICE_H0 (B_(6)|B_(10)|B_(12)|B_(14)|B_(16)|B_(17)|B_(18)|B_(20)|B_(22)|B_(24)|B_(25)|B_(26)| \
+                  B_(27)|B_(28)|B_(30)|B_(32)|B_(33)|B_(35)|B_(36))
+#define SLICE_H1 (B_(9)|B_(12)|B_(16)|B_(17)|B_(19)|B_(21)|B_(22)|B_(23)|B_(25)|B_(26)|B_(27)|B_(29)| \
+                  B_(31)|B_(32)|B_(33)|B_(34)|B_(35))
+static inline int slice_of(uint64_t a) {
+    return __builtin_parityll(a & SLICE_H0) | (__builtin_parityll(a & SLICE_H1) << 1);
+}
+#define GB_SZ (1ull << 30)
+#ifndef MAP_HUGE_SHIFT
+#define MAP_HUGE_SHIFT 26
+#endif
+static char *g_gb = NULL;
+static int alloc_gb(void) {
+#ifdef _WIN32
+    return 0;
+#else
+    void *p = mmap(NULL, GB_SZ, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_HUGETLB | (30 << MAP_HUGE_SHIFT), -1, 0);
+    if (p == MAP_FAILED) return 0;
+    g_gb = p;
+    for (size_t i = 0; i < GB_SZ; i += 4096) g_gb[i] = 1;
+    return 1;
+#endif
+}
+/* lines of the GiB page with per-slice set index `set` (bits 6..17) and relative slice `rel` */
+static int gb_lines(int set, int rel, int want_same, char **out, int max) {
+    int n = 0;
+    for (uint64_t k = 0; k < 4096 && n < max; k++) {
+        uint64_t off = (k << 18) | ((uint64_t)set << 6);
+        if ((slice_of(off) == rel) == want_same) out[n++] = g_gb + off;
+    }
+    return n;
+}
+
+/* hset <set> <rel> <nseq> <nreset> <npush> <seed>: a slot from the formula, no search */
+static void cmd_hset(int set, int rel, int nseq, int nreset, int npush, uint64_t seed) {
+    if (!g_gb) { printf("{\"ok\":0,\"err\":\"no 1 GiB page (--gb-page; hwsetup on reserves them)\"}\n"); return; }
+    if (g_nslots >= MAX_SLOTS || nseq + nreset > MAX_LINES || npush > MAX_PUSH || set < 0 || set >= 4096
+        || rel < 0 || rel > 3) { printf("{\"ok\":0,\"err\":\"limits\"}\n"); return; }
+    static char *C[4096];
+    int n = gb_lines(set, rel, 1, C, 4096);
+    if (n < nseq + nreset) { printf("{\"ok\":0,\"err\":\"only %d lines\"}\n", n); return; }
+    g_rng = seed * 0x9E3779B97F4A7C15ull + 1;
+    shuffle_ptr(C, n);
+    Slot *S = &g_slots[g_nslots]; memset(S, 0, sizeof *S);
+    S->set = set; S->nseq = nseq; S->nreset = nreset; S->npush = npush;
+    make_pushers(S->push, npush, set);
+    for (int i = 0; i < nseq; i++) S->seq[i] = C[i];
+    for (int i = 0; i < nreset; i++) S->rst[i] = C[nseq + i];
+    int slot = g_nslots++;
+    printf("{\"ok\":1,\"slot\":%d,\"set\":%d,\"rel\":%d,\"candidates\":%d,\"seq0_offset\":%llu}\n", slot, set, rel, n,
+           (unsigned long long)((uintptr_t)S->seq[0] - (uintptr_t)g_gb));
+}
+
+/* hcheck <slot> <trials>: is the target evicted by k lines the formula calls congruent, and
+ * NOT by k lines of the same set index in the other slices? k = 0 is the baseline (the L3 not
+ * keeping the target after its L2 push-out). */
+static void cmd_hcheck(int slot, int trials) {
+    if (slot < 0 || slot >= g_nslots || !g_gb) { printf("{\"ok\":0,\"err\":\"bad slot\"}\n"); return; }
+    Slot *S = &g_slots[slot]; g_cur = S;
+    static const int K[] = {0, 6, 11, 12, 13, 16, 24, 36};
+    int rel = slice_of((uint64_t)((uintptr_t)S->seq[0] - (uintptr_t)g_gb));
+    static char *cong[64], *other[64];
+    int nc = 0;
+    for (int i = 1; i < S->nseq && nc < 64; i++) cong[nc++] = S->seq[i];
+    for (int i = 0; i < S->nreset && nc < 64; i++) cong[nc++] = S->rst[i];
+    int no = 0; { static char *tmp[4096]; int n = gb_lines(S->set, rel, 0, tmp, 4096);
+                  for (int i = 0; i < n && no < 64; i += 1 + (int)(rnd() % 7)) other[no++] = tmp[i]; }
+    printf("{\"ok\":1,\"slot\":%d,\"rel\":%d,\"k\":[", slot, rel);
+    for (unsigned j = 0; j < sizeof K / sizeof *K; j++) printf("%s%d", j ? "," : "", K[j]);
+    printf("],\"congruent\":[");
+    for (unsigned j = 0; j < sizeof K / sizeof *K; j++)
+        printf("%s%.3f", j ? "," : "", K[j] <= nc ? evict_rate(cong, K[j], S->seq[0], trials) : -1.0);
+    printf("],\"other_slices\":[");
+    for (unsigned j = 0; j < sizeof K / sizeof *K; j++)
+        printf("%s%.3f", j ? "," : "", K[j] <= no ? evict_rate(other, K[j], S->seq[0], trials) : -1.0);
+    printf("]}\n");
+}
+
 /* ----- resets ------------------------------------------------------------- */
 static void flush_slot(Slot *S, int with_reset) {
     for (int i = 0; i < S->nseq; i++) _mm_clflush(S->seq[i]);
@@ -772,15 +869,19 @@ static void cmd_cond(int mode, int passes) {
 /* ----- main --------------------------------------------------------------- */
 int main(int argc, char **argv) {
     size_t buf_mb = 256;
+    int want_gb = 0;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--core") && i + 1 < argc) g_core = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--buf-mb") && i + 1 < argc) buf_mb = (size_t)atoi(argv[++i]);
-        else { fprintf(stderr, "usage: l3probe [--core C] [--buf-mb MB]\n"); return 2; }
+        else if (!strcmp(argv[i], "--gb-page")) want_gb = 1;
+        else { fprintf(stderr, "usage: l3probe [--core C] [--buf-mb MB] [--gb-page]\n"); return 2; }
     }
     setvbuf(stdout, NULL, _IONBF, 0);
     pin_and_boost(g_core);
     char geo[4096]; cpuid_geometry(geo, sizeof geo);
     if (!alloc_buffer(buf_mb)) { printf("{\"ok\":0,\"err\":\"no large pages\"}\n"); return 1; }
+    if (want_gb && !alloc_gb()) { printf("{\"ok\":0,\"err\":\"no 1 GiB page\"}\n"); return 1; }
+    if (want_gb) fprintf(stderr, "[mem] 1 GiB page at %p\n", (void *)g_gb);
     prefetchers_disable();
 #ifndef _WIN32
     read_pas();
@@ -826,6 +927,13 @@ int main(int argc, char **argv) {
             if (sscanf(line, "%*s %d %d %d %d %d %llu", &set, &pool, &ns, &nr, &np, &seed) == 6)
                 cmd_evset(set, pool, ns, nr, np, seed);
             else printf("{\"ok\":0}\n");
+        } else if (!strcmp(cmd, "hset")) {
+            int set, rel, ns, nr, np; unsigned long long seed;
+            if (sscanf(line, "%*s %d %d %d %d %d %llu", &set, &rel, &ns, &nr, &np, &seed) == 6)
+                cmd_hset(set, rel, ns, nr, np, seed);
+            else printf("{\"ok\":0}\n");
+        } else if (!strcmp(cmd, "hcheck")) {
+            int slot, tr; if (sscanf(line, "%*s %d %d", &slot, &tr) == 2) cmd_hcheck(slot, tr); else printf("{\"ok\":0}\n");
         } else if (!strcmp(cmd, "seqs")) {
             int slot, rid, R; if (sscanf(line, "%*s %d %d %d %511s %511s", &slot, &rid, &R, a, b) == 5) cmd_seqs(slot, rid, R, a, b);
             else printf("{\"ok\":0}\n");
@@ -853,6 +961,9 @@ int main(int argc, char **argv) {
         fflush(stdout);
     }
     prefetchers_restore();
+#ifndef _WIN32
+    if (g_gb) munmap(g_gb, GB_SZ);
+#endif
     for (size_t k = 0; k < g_npages; k++) {
 #ifdef _WIN32
         VirtualFree(g_pages[k], 0, MEM_RELEASE);
