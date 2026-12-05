@@ -73,7 +73,15 @@ Every source this project uses or has cited, with what we use it for. Add new on
   - Our eviction-set finder: group-elimination reduction in `cacheprobe.c` and `l3probe.c`.
   - [arXiv:1810.01497](https://arxiv.org/pdf/1810.01497)
 - **C. Maurice et al.** *Reverse Engineering Intel Last-Level Cache Complex Addressing Using Performance Counters.* RAID 2015. [PDF](https://www.s3.eurecom.fr/docs/raid15_maurice.pdf)
-- *Rapid Reversing of Non-Linear CPU Cache Slice Functions: Unlocking Physical Address Leakage* (IEEE S&P 2024). [CISPA page](https://cispa.de/en/research/publications/84683-rapid-reversing-of-non-linear-cpu-cache-slice-functions-unlocking-physical-address-leakage) · [PDF](https://misc0110.net/web/files/hash_recovery_sp24.pdf)
+- **L. Gerlach, S. Schwarz, N. Faroß, M. Schwarz.** *Efficient and Generic Microarchitectural Hash-Function Recovery.* IEEE S&P 2024. [PDF](https://misc0110.net/web/files/hash_recovery_sp24.pdf)
+  - Read 2026-11-29. **Tiger Lake 4-slice function** (s. 6.2.1): slice bit 0 is the old Maurice et al. function h0; bit 1 is a newer function, h3 of their i9-9980HK Fig. 8. Both are linear (XOR):
+    - bit 0 = b6^b10^b12^b14^b16^b17^b18^b20^b22^b24^b25^b26^b27^b28^b30^b32^b33^b35^b36
+    - bit 1 = b9^b12^b16^b17^b19^b21^b22^b23^b25^b26^b27^b29^b31^b32^b33^b34^b35
+  - Table 4: from Ice Lake on, the uncore CBo counters moved (counter MSR 0x702, control 0x700, spacing 0x8, control value 0x408834 = event 0x34 umask 0x88, global 0xe01).
+  - This replaces an earlier entry that wrongly put this PDF under the next paper's title.
+- *Rapid Reversing of Non-Linear CPU Cache Slice Functions: Unlocking Physical Address Leakage* (CISPA; not yet read). [CISPA page](https://cispa.de/en/research/publications/84683-rapid-reversing-of-non-linear-cpu-cache-slice-functions-unlocking-physical-address-leakage)
+- **B. Morgan et al.** *Slice+Slice Baby: Generating Last-Level Cache Eviction Sets in the Blink of an Eye.* arXiv:2504.11208, 2025. [arXiv](https://arxiv.org/abs/2504.11208)
+  - Finds slices by timing races, without physical addresses. Its CPUs include the i7-11700K and i7-13700H, but not Tiger Lake.
 - **S. Briongos et al.** *RELOAD+REFRESH: Abusing Cache Replacement Policies to Perform Stealthy Cache Attacks.* USENIX Security 2020. [arXiv:1904.06278](https://arxiv.org/pdf/1904.06278)
 
 ## Hardware documentation (Celeron N3450 / Goldmont, Tiger Lake)
