@@ -1,0 +1,4 @@
+[hindsight] params=31,649 ways=16 train_streams=6,400 train_access=6,441,981 sets/stream<=1 set_id=none global=on counter_period=32
+[resume] no runs\sim_probe_A_counter_bs16\last.pt yet; starting at epoch 0
+[ep  0] explore=1.00 loss=0.5803 inconsistent_steps=0 val_acc(free-running)=0.8630 counter_loss=3.4415 counter_acc(train)=0.0399 (33060s)
+[ep  1] explore=0.86 loss=0.2126 inconsistent_steps=0 val_acc(free-running)=0.8650 counter_loss=3.3184 counter_acc(train)=0.0606 (2331s)

@@ -58,3 +58,15 @@ prints calibration and eviction-set diagnostics to stderr; use them:
 
 The `victim_counts` field holds the per-trial outcomes, so measurement noise
 becomes soft labels exactly as in the simulator's noise model (spec §6.3, §8.1).
+
+## Tiger Lake L3 engine (`l3probe.c`)
+A second engine for the i7-1185G7 L3 (12-way, 4 slices × 4096 sets, non-inclusive). It runs as a
+root-owned copy, `/usr/local/bin/l3probe`, through one passwordless sudo rule (installed by
+`install_root.sh` in `~/l3_checks`): it reads physical addresses, turns the prefetchers off and takes
+SCHED_FIFO, then drops root. Python driver: `src/cpl/data/l3_engine.py`; experiments:
+`experiments/tl_*.py`; results: `RESULTS_2026-12-04.md`.
+
+- After a reboot: `sudo modprobe msr`.
+- **Fix the clocks before timing** (`sudo bash fix_clocks.sh on`, until reboot; `off` restores). With
+  the core and the L3 clocks floating, L3 hits can be slower than the threshold and read as DRAM.
+- To remove root access: `sudo rm /etc/sudoers.d/l3probe /usr/local/bin/l3probe`.

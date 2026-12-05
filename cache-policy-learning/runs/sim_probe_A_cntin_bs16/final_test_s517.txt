@@ -1,0 +1,32 @@
+
+../hardware_security_project/data/processed/simprobe_A_test_s517 [test]  truth=measured  (streams dropped, measured ways contradict hit/miss: 0)
+  given true state: 84973 decisions  GRU 0.9917  (top-2 0.9976)  LRU 0.0459  bit-PLRU 0.0635  random 0.0625
+     decisions     0-10: n   2999  GRU 0.9987  LRU 0.1501  bit-PLRU 0.0967
+     decisions    10-30: n   5891  GRU 0.9969  LRU 0.0693  bit-PLRU 0.0908
+     decisions   30-100: n  19415  GRU 0.9920  LRU 0.0514  bit-PLRU 0.0800
+     decisions  100-300: n  36712  GRU 0.9914  LRU 0.0390  bit-PLRU 0.0583
+     decisions  300-end: n  19956  GRU 0.9895  LRU 0.0309  bit-PLRU 0.0439
+  first wrong eviction (free-running) with a kept line resident: {'yes': 68, 'no': 127}
+     pool  17: n   1194  GRU 0.9975  top-2 1.0000  LRU 0.1516  bit-PLRU 0.2714
+     pool  18: n   1757  GRU 0.9915  top-2 0.9983  LRU 0.1264  bit-PLRU 0.1804
+     pool  19: n   4421  GRU 0.9950  top-2 0.9984  LRU 0.0814  bit-PLRU 0.1303
+     pool  20: n   3051  GRU 0.9908  top-2 0.9967  LRU 0.0721  bit-PLRU 0.1059
+     pool  21: n   3905  GRU 0.9933  top-2 0.9974  LRU 0.0645  bit-PLRU 0.0917
+     pool  22: n   4514  GRU 0.9934  top-2 0.9987  LRU 0.0425  bit-PLRU 0.0742
+     pool  23: n   5352  GRU 0.9908  top-2 0.9964  LRU 0.0490  bit-PLRU 0.0665
+     pool  24: n   5632  GRU 0.9911  top-2 0.9973  LRU 0.0472  bit-PLRU 0.0634
+     pool  25: n   5675  GRU 0.9900  top-2 0.9961  LRU 0.0437  bit-PLRU 0.0610
+     pool  26: n   4863  GRU 0.9905  top-2 0.9975  LRU 0.0475  bit-PLRU 0.0600
+     pool  27: n  10057  GRU 0.9948  top-2 0.9987  LRU 0.0320  bit-PLRU 0.0435
+     pool  28: n   8265  GRU 0.9894  top-2 0.9970  LRU 0.0359  bit-PLRU 0.0463
+     pool  29: n   7113  GRU 0.9890  top-2 0.9983  LRU 0.0396  bit-PLRU 0.0446
+     pool  30: n   7201  GRU 0.9949  top-2 0.9989  LRU 0.0247  bit-PLRU 0.0321
+     pool  31: n   5065  GRU 0.9885  top-2 0.9955  LRU 0.0334  bit-PLRU 0.0385
+     pool  32: n   6908  GRU 0.9904  top-2 0.9974  LRU 0.0320  bit-PLRU 0.0363
+     method   1: n  32348  GRU 0.9952  top-2 0.9985  LRU 0.0438  bit-PLRU 0.0602
+     method   2: n  52625  GRU 0.9896  top-2 0.9970  LRU 0.0472  bit-PLRU 0.0656
+     kept_resident False: n  73230  GRU 0.9944  top-2 0.9984  LRU 0.0414  bit-PLRU 0.0603
+     kept_resident True: n  11743  GRU 0.9750  top-2 0.9926  LRU 0.0743  bit-PLRU 0.0836
+  wrong picks: {'n': 705, 'pick_right_of_victim': 371}
+  measured victims only (17-line streams): 1194 decisions  GRU 0.9975  bit-PLRU 0.2714  LRU 0.1516
+  free-running: per-access hit/miss 93.0723%; 105/300 streams with no wrong eviction; first wrong at decision {'0-10': 3, '10-30': 17, '100-300': 78, '30-100': 85, '300-end': 12}; median right in a row 112.0 of median 244.0

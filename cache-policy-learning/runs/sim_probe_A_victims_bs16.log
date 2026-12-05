@@ -1,0 +1,11 @@
+[hindsight] params=30,593 ways=16 train_streams=6,400 train_access=6,441,981 sets/stream<=1 set_id=none global=on
+[resume] no runs\sim_probe_A_victims_bs16\last.pt yet; starting at epoch 0
+[ep  0] explore=1.00 loss=0.5782 inconsistent_steps=0 val_acc(free-running)=0.8680 (2786s)
+[ep  1] explore=0.86 loss=0.1969 inconsistent_steps=0 val_acc(free-running)=0.8744 (2733s)
+[ep  2] explore=0.71 loss=0.1736 inconsistent_steps=0 val_acc(free-running)=0.8740 (2870s)
+[ep  3] explore=0.57 loss=0.1462 inconsistent_steps=0 val_acc(free-running)=0.8853 (2780s)
+[ep  4] explore=0.43 loss=0.1307 inconsistent_steps=0 val_acc(free-running)=0.8886 (2766s)
+[ep  5] explore=0.29 loss=0.1206 inconsistent_steps=0 val_acc(free-running)=0.8894 (2739s)
+[ep  6] explore=0.14 loss=0.1142 inconsistent_steps=0 val_acc(free-running)=0.8939 (2713s)
+[ep  7] explore=0.00 loss=0.1103 inconsistent_steps=0 val_acc(free-running)=0.8912 (2763s)
+[done] best_val_acc=0.8939 -> runs\sim_probe_A_victims_bs16\hit_summary.json

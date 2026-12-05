@@ -31,4 +31,17 @@ Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a cop
 | `tl_alloc_recover.py` | keep/drop rate after idle gaps |
 | `tl_dirty_check.py` | clean vs dirty L2 victims |
 | `tl_pusher_check.py` | explicit L2 pushers at bit 16 / 17 flips |
-| `tl_pc_check.py` | keep/drop per load instruction or global (not run yet) |
+| `tl_pc_check.py` | keep/drop per load instruction or global (global) |
+| `tl_reuse_check.py` | does reusing targets or pushers switch keeping off? (no) |
+| `tl_latency_check.py` | raw latency of L2 / DRAM references vs pushed-out lines, per sample |
+| `tl_reset_check.py` | bulk traffic from another process between samples (exposed the clock problem) |
+| `tl_trial_log.py` | every trial with physical addresses, for per-set / per-slice analysis |
+| `tl_set_sweep.py` | keep/drop for all 4096 per-slice set indexes in random order (found the 64 leader sets) |
+| `tl_duel_flip.py`, `tl_duel_drive.py`, `tl_duel_parts.py`, `tl_duel_gap.py` | traffic in leader vs other sets, split across engine calls (confused by the start-of-call transient) |
+| `tl_duel_stream.py` | long continuous streams: followers only vs with leader-set trials mixed in |
+| `tl_duel_dose.py` | follower drop vs number of leader-set items per 32 follower trials |
+| `tl_duel_events.py` | fresh vs reused lines in the leader sets; recovery from drop mode |
+
+Fix the clocks first: `sudo bash ../fix_clocks.sh on` (lasts until reboot; `off` restores).
+Scripts from `tl_latency_check.py` on assume fixed clocks; the earlier ones used the 120-cycle
+threshold, which is wrong when clocks vary.

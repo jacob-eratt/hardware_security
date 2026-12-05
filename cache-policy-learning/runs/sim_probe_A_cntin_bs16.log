@@ -1,0 +1,11 @@
+[hindsight] params=35,713 ways=16 train_streams=6,400 train_access=6,441,981 sets/stream<=1 set_id=none global=on counter_input=32
+[resume] no runs\sim_probe_A_cntin_bs16\last.pt yet; starting at epoch 0
+[ep  0] explore=1.00 loss=0.5610 inconsistent_steps=0 val_acc(free-running)=0.8686 (5289s)
+[ep  1] explore=0.86 loss=0.1272 inconsistent_steps=0 val_acc(free-running)=0.8794 (2887s)
+[ep  2] explore=0.71 loss=0.0900 inconsistent_steps=0 val_acc(free-running)=0.8917 (3248s)
+[ep  3] explore=0.57 loss=0.0624 inconsistent_steps=0 val_acc(free-running)=0.9097 (2815s)
+[ep  4] explore=0.43 loss=0.0483 inconsistent_steps=0 val_acc(free-running)=0.9194 (2628s)
+[ep  5] explore=0.29 loss=0.0399 inconsistent_steps=0 val_acc(free-running)=0.9281 (2904s)
+[ep  6] explore=0.14 loss=0.0323 inconsistent_steps=0 val_acc(free-running)=0.9396 (2724s)
+[ep  7] explore=0.00 loss=0.0276 inconsistent_steps=0 val_acc(free-running)=0.9379 (2633s)
+[done] best_val_acc=0.9396 -> runs\sim_probe_A_cntin_bs16\hit_summary.json

@@ -1,0 +1,29 @@
+
+../hardware_security_project/data/processed/simprobe_B_test_s100 [test]  truth=measured  (streams dropped, measured ways contradict hit/miss: 0)
+  given true state: 97292 decisions  GRU 0.9978  (top-2 0.9998)  LRU 0.2984  bit-PLRU 0.3137  random 0.0625
+     decisions     0-10: n   3000  GRU 0.9963  LRU 0.4823  bit-PLRU 0.3147
+     decisions    10-30: n   5924  GRU 0.9939  LRU 0.3356  bit-PLRU 0.3565
+     decisions   30-100: n  18556  GRU 0.9959  LRU 0.2963  bit-PLRU 0.3237
+     decisions  100-300: n  37135  GRU 0.9984  LRU 0.2781  bit-PLRU 0.3067
+     decisions  300-end: n  32677  GRU 0.9992  LRU 0.2990  bit-PLRU 0.3082
+     pool  17: n   1695  GRU 0.9858  top-2 0.9965  LRU 0.4968  bit-PLRU 0.4348
+     pool  18: n   3583  GRU 0.9888  top-2 0.9992  LRU 0.3676  bit-PLRU 0.3919
+     pool  19: n   2847  GRU 0.9937  top-2 0.9996  LRU 0.3372  bit-PLRU 0.3955
+     pool  20: n   2575  GRU 0.9950  top-2 0.9988  LRU 0.3064  bit-PLRU 0.3429
+     pool  21: n   3319  GRU 0.9955  top-2 1.0000  LRU 0.2977  bit-PLRU 0.3498
+     pool  22: n   6889  GRU 0.9975  top-2 0.9997  LRU 0.2874  bit-PLRU 0.3122
+     pool  23: n   4353  GRU 0.9966  top-2 1.0000  LRU 0.3503  bit-PLRU 0.3637
+     pool  24: n   7654  GRU 0.9980  top-2 0.9997  LRU 0.2957  bit-PLRU 0.3221
+     pool  25: n   8620  GRU 0.9985  top-2 1.0000  LRU 0.3622  bit-PLRU 0.3927
+     pool  26: n   3371  GRU 0.9991  top-2 1.0000  LRU 0.2599  bit-PLRU 0.2806
+     pool  27: n   8978  GRU 0.9988  top-2 0.9998  LRU 0.2555  bit-PLRU 0.2537
+     pool  28: n   3537  GRU 0.9994  top-2 1.0000  LRU 0.2372  bit-PLRU 0.2477
+     pool  29: n   7972  GRU 0.9990  top-2 1.0000  LRU 0.3180  bit-PLRU 0.3172
+     pool  30: n  10002  GRU 0.9998  top-2 1.0000  LRU 0.3079  bit-PLRU 0.3080
+     pool  31: n  13134  GRU 0.9993  top-2 0.9999  LRU 0.2714  bit-PLRU 0.2757
+     pool  32: n   8763  GRU 0.9994  top-2 1.0000  LRU 0.2346  bit-PLRU 0.2622
+     method   1: n   9687  GRU 0.9960  top-2 0.9996  LRU 0.3107  bit-PLRU 0.3488
+     method   2: n  87605  GRU 0.9980  top-2 0.9998  LRU 0.2970  bit-PLRU 0.3099
+  wrong picks: {'n': 210, 'pick_right_of_victim': 163}
+  measured victims only (17-line streams): 1695 decisions  GRU 0.9858  bit-PLRU 0.4348  LRU 0.4968
+  free-running: per-access hit/miss 99.1252%; 176/300 streams with no wrong eviction; first wrong at decision {'0-10': 8, '10-30': 24, '100-300': 32, '30-100': 46, '300-end': 14}; median right in a row 184.5 of median 276.5

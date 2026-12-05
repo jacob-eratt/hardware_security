@@ -1,0 +1,11 @@
+[hindsight] params=35,713 ways=16 train_streams=6,400 train_access=6,376,070 sets/stream<=1 set_id=none global=on counter_input=32
+[resume] no runs\sim_adapt_nopsel\last.pt yet; starting at epoch 0
+[ep  0] explore=1.00 loss=1.4462 inconsistent_steps=0 val_acc(free-running)=0.7355 (2493s)
+[ep  1] explore=0.86 loss=0.8378 inconsistent_steps=0 val_acc(free-running)=0.7304 (2462s)
+[ep  2] explore=0.71 loss=0.6525 inconsistent_steps=0 val_acc(free-running)=0.7388 (2328s)
+[ep  3] explore=0.57 loss=0.5322 inconsistent_steps=0 val_acc(free-running)=0.7339 (2410s)
+[ep  4] explore=0.43 loss=0.4536 inconsistent_steps=0 val_acc(free-running)=0.7373 (2504s)
+[ep  5] explore=0.29 loss=0.4032 inconsistent_steps=0 val_acc(free-running)=0.7330 (2511s)
+[ep  6] explore=0.14 loss=0.3650 inconsistent_steps=0 val_acc(free-running)=0.7286 (2435s)
+[ep  7] explore=0.00 loss=0.3373 inconsistent_steps=0 val_acc(free-running)=0.7325 (2371s)
+[done] best_val_acc=0.7388 -> runs\sim_adapt_nopsel\hit_summary.json
