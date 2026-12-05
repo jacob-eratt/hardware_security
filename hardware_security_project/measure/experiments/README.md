@@ -59,10 +59,23 @@ Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a cop
 | `tl_evict_vs_insert.py` | fresh lines pushing out reused vs unreused lines: when does drop evidence count? |
 | `tl_repl.py` | eviction order inside one exact L3 set: survival of the first line vs later insertions |
 | `tl_repl_sweep.py` | that survival for all 4096 indexes in two processes: any dueling of the insertion policy? |
+| `tl_drop_is_bypass.py` | drop mode with pushers that never share the target set: real non-storage? |
+| `tl_flip_check.py` | pushers per index flip / other slice: PA bit 17 is not a set-index bit |
+| `tl_clear_check.py` | clearing variants before a capacity test (superseded: used same-set pushers) |
+| `tl_l2_flip.py`, `tl_l2_push.py`, `tl_l2_index.py`, `tl_l2_mode.py`, `tl_l2_mix.py`, `tl_l2_recipe.py`, `tl_l2_group.py` | why targets survived pushers (single vs mixed flips, counts, groups): L1 pinning by helper loads |
+| `tl_lat_levels.py`, `tl_lat_hist.py` | L1 / L2 / L3 / DRAM latency histograms (`NPUSH` env sets helper loads) |
+| `tl_index_bit.py` | single PA bits as the 12th set-index bit (none) |
+| `tl_index_hash.py`, `tl_index_hash_fit.py` | overfill trials and an exhaustive XOR-mask search: index bit = parity of PA 18, 22, 26, 29 |
+| `tl_capacity.py` | lines kept of M = 4–14 in one exact set (dead / reused / mixed) |
+| `tl_victim.py` | victim order in one exact set after k insertions, with reuse; `x` probes the new lines |
+| `tl_hit_trace.py` | full victim sequences for hit scenarios (during fill, repeated, at age 3, on a fresh line) |
+| `tl_policy_model.py` | the written-down in-set policy (and FIFO / SRRIP baselines) |
+| `tl_policy_check.py`, `tl_policy_eval.py` | random insert/reuse programs in one set (`PREFILL`, `REPEAT` env) and their scoring |
 
 Fix the clocks first: `sudo bash ../fix_clocks.sh on` (lasts until reboot; `off` restores).
 Scripts using the engine's counter op `c` (`tl_pmc_trial.py`) need
 `sudo sysctl kernel.perf_event_paranoid=2` or lower (until reboot); `tl_pmu_check.py` and
 `tl_cbox_scan.py` count with `perf` and need 0.
+Scripts from `tl_victim.py` on use exact sets (`set_of`), pushers at ^0x400 / ^0xC00 only, and the engine's `npush 0`.
 Scripts from `tl_latency_check.py` on assume fixed clocks; the earlier ones used the 120-cycle
 threshold, which is wrong when clocks vary.

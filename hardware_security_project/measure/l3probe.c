@@ -39,7 +39,7 @@
  *                                     in: "N\n" then "L i0 .. i(L-1)" per line
  *                                     (ids index the slot's sequence lines);
  *                                     out: uint16 cycles, order [seq][repeat][t]
- *   ops <npush> <in> <out>          program of a/l/w/f ops (see cmd_ops); w = store
+ *   ops <npush> <in> <out>          program of a/l/w/f ops (see cmd_ops); w = store; npush 0 = no helper loads
  *   cond <mode> <passes>              conditioning traffic (set-dueling tests):
  *                                     1 = cyclic thrash over 1.5x L3 (favours
  *                                     thrash-resistant insertion), 2 = short-
@@ -631,7 +631,10 @@ static inline void push_set(int set, int npush) {
     _mm_mfence();
 }
 static void cmd_ops(int npush, const char *in, const char *out) {
-    if (npush < 1 || npush > MAX_PUSH) { printf("{\"ok\":0,\"err\":\"npush\"}\n"); return; }
+    /* npush 0: no helper loads after each op. The helper lines (one fixed line per set, re-touched
+       after every op) keep the L1 set tree-PLRU cycling through a few ways, so a target can stay
+       in L1 through any number of pushers (experiments/tl_lat_hist.py). */
+    if (npush < 0 || npush > MAX_PUSH) { printf("{\"ok\":0,\"err\":\"npush\"}\n"); return; }
     FILE *fi = fopen(in, "r");
     if (!fi) { printf("{\"ok\":0,\"err\":\"open in\"}\n"); return; }
     long N = 0; if (fscanf(fi, "%ld", &N) != 1 || N <= 0 || N > 50000000) { fclose(fi); printf("{\"ok\":0,\"err\":\"N\"}\n"); return; }
@@ -656,7 +659,7 @@ static void cmd_ops(int npush, const char *in, const char *out) {
         if (op[i] == 'a') t[k++] = (uint16_t)tload(ad[i]);
         else if (op[i] == 'w') { *(volatile char *)ad[i] += 1; _mm_mfence(); }   /* store: line becomes dirty */
         else { ld(ad[i]); _mm_mfence(); }
-        push_set(st[i], npush);
+        if (npush) push_set(st[i], npush);
     }
     double ms = 1000.0 * (clock() - t0) / CLOCKS_PER_SEC;
     FILE *fo = fopen(out, "wb"); if (fo) { fwrite(t, 2, (size_t)na, fo); fclose(fo); }

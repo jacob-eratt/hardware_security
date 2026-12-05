@@ -33,6 +33,27 @@ SLICE_BITS_4 = (
 )
 
 
+# The per-slice set index is PA bits 6-16 plus one hashed bit (not PA bit 17): the parity of these
+# bits, measured by measure/experiments/tl_index_hash.py (bits 17-30 varied; bits above 30 were
+# constant in the buffer, so they may also take part). Equivalent masks differ by the slice-hash bits.
+HALF_BITS = (18, 22, 26, 29)
+
+
+def half_of(pa: np.ndarray, bits=HALF_BITS) -> np.ndarray:
+    """The hashed 12th set-index bit of each physical address."""
+    pa = np.asarray(pa, dtype=np.uint64)
+    par = np.zeros(pa.shape, dtype=np.uint64)
+    for k in bits:
+        par ^= (pa >> np.uint64(k)) & np.uint64(1)
+    return par.astype(np.int64)
+
+
+def set_of(pa: np.ndarray) -> np.ndarray:
+    """Global L3 set id: slice * 4096 + (PA bits 6-16) * 2 + hashed bit."""
+    pa = np.asarray(pa, dtype=np.uint64)
+    return slice_of(pa) * 4096 + ((pa >> np.uint64(6)) & np.uint64(0x7FF)).astype(np.int64) * 2 + half_of(pa)
+
+
 def slice_of(pa: np.ndarray, bits=SLICE_BITS_4) -> np.ndarray:
     pa = np.asarray(pa, dtype=np.uint64)
     out = np.zeros(pa.shape, dtype=np.int64)

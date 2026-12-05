@@ -74,4 +74,9 @@ SCHED_FIFO, then drops root. Python driver: `src/cpl/data/l3_engine.py`; experim
   `L2_LINES_OUT.NON_SILENT` 0x2f2, `L2_LINES_IN.ALL` 0x1ff1, user mode only) into `<out>.pmc`
   (uint64 triples); Python: `L3Engine.ops_pmc`. Needs `kernel.perf_event_paranoid` <= 2; the engine
   opens the counters after dropping root and reports `[pmc] on` on stderr.
+- `ops <npush>`: after every op the engine loads `npush` helper lines for that op's set. Use `npush 0`
+  (no helper loads) for set experiments: a hot helper line can keep a target in L1 through any number
+  of pushers.
+- Set index: `l3_engine.set_of(pa)` = slice, PA bits 6–16 and a hashed bit (parity of PA 18, 22, 26, 29);
+  PA bit 17 is not in the index.
 - After changing `l3probe.c`, rebuild in `~/l3_checks` and run `install_root.sh` again.
