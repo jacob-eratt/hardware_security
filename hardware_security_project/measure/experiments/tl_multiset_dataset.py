@@ -10,7 +10,11 @@ inputs (meta side_cols, given to the model as log1p(v) / 4):
             drop evidence for the keep/drop mode)
   push_old  leader-set lines loaded again since the previous access (keep evidence)
 
-    python tl_multiset_dataset.py build <out dir> <recording dir> [...] [--test]
+  keep_p    (with --keep) the keep/drop model's P(keep) for a new fetch cast out of the L2 at this step
+            (cpl.train_keepdrop run dir, or "counter" for the refit hand counter's keep 0/1), given
+            as is (meta side_raw). Computed from leader traffic and simulated leader-set events only.
+
+    python tl_multiset_dataset.py build <out dir> <recording dir> [...] [--test] [--keep <run dir | counter>]
     python tl_multiset_dataset.py eval <dataset dir> <run dir> [...]
 """
 import glob
@@ -63,12 +67,23 @@ def program_stream(f):
             "leader": ld.astype(np.int64), "push_new": pnew, "push_old": pold, "pfresh": pf}
 
 
-def build(out, recs, test):
+def keep_column(f, keep):
+    from tl_keepdrop_dataset import from_ms, program_rows
+    from tl_keepdrop_l3_check import counter_keep, keep_probs
+    X = program_rows(from_ms(np.load(f)), ms=True)[0]
+    if keep == "counter":
+        return counter_keep(X).astype(np.float32)
+    return keep_probs(keep, X)[:, 0].astype(np.float32)
+
+
+def build(out, recs, test, keep=None):
     import pandas as pd
     rows = []
     for r in recs:
         for f in sorted(glob.glob(f"{r}/prog_*.npz")):
             row = program_stream(f)
+            if keep:
+                row["keep_p"] = keep_column(f, keep)
             k = len(rows)
             row.update({"stream_id": k, "source": f"{Path(r).name}/{Path(f).name}", "n_repeats": 1,
                         "split": "test" if test else ("val" if (k * 2654435761) % 100 < 5 else "train")})
@@ -79,7 +94,8 @@ def build(out, recs, test):
     ph = np.concatenate(df["p_hit"].to_list()); ld = np.concatenate(df["leader"].to_list()).astype(bool)
     meta = {"generator": "measure/experiments/tl_multiset_dataset.py", "created_utc": datetime.now(timezone.utc).isoformat(),
             "source": "hw", "machine": "Tiger Lake i7-1185G7 L3 (clocks pinned, prefetchers off, quiet machine)",
-            "W": 12, "pool": POOL, "sets_range": [SETS, SETS], "S": 0, "side_cols": SIDE,
+            "W": 12, "pool": POOL, "sets_range": [SETS, SETS], "S": 0,
+            "side_cols": SIDE + (["keep_p"] if keep else []), "side_raw": ["keep_p"] if keep else [], "keep_model": keep,
             "recordings": [str(r) for r in recs], "n": len(df), "splits": df["split"].value_counts().to_dict(),
             "thr": THR, "hit_rate_leader": round(float(ph[ld].mean()), 4),
             "hit_rate_follower": round(float(ph[~ld].mean()), 4),
@@ -118,7 +134,10 @@ def evaluate(ddir, runs):
 
 if __name__ == "__main__":
     if sys.argv[1] == "build":
-        args = [a for a in sys.argv[3:] if a != "--test"]
-        build(sys.argv[2], args, "--test" in sys.argv)
+        av = sys.argv[3:]
+        keep = None
+        if "--keep" in av:
+            i = av.index("--keep"); keep = av[i + 1]; av = av[:i] + av[i + 2:]
+        build(sys.argv[2], [a for a in av if a != "--test"], "--test" in sys.argv, keep)
     else:
         evaluate(sys.argv[2], sys.argv[3:])

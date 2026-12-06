@@ -6,8 +6,12 @@ program step by step (inputs: measure/experiments/tl_keepdrop_dataset.py FEATS) 
 step, P(keep) for a line cast out of the L2 at that step, separately for the three line types
 (0 new fetch, 1 L3 hit, 2 reused in the L2). The loss uses the labelled castouts only.
 
-    python -m cpl.train_keepdrop --data-dir D --test-dir DT --run-dir runs/X [--epochs 20] [--hidden 64]
-        [--layers 1] [--feats 0,1,2,...] [--batch-size 32] [--lr 2e-3]
+    python -m cpl.train_keepdrop --data-dir D [D2 ...] --test-dir DT [DT2 ...] --run-dir runs/X [--epochs 20]
+        [--hidden 64] [--layers 1] [--feats 0,1,2,...] [--batch-size 32] [--lr 2e-3] [--weights 1,3]
+
+Several --data-dir: trained together (e.g. probe-chain and mined many-set labels); programs are padded
+to the longest; validation is reported per dataset and the best epoch is the one with the best mean of
+the per-dataset accuracies. --weights: loss weight per dataset (default 1 each).
 """
 import argparse
 import json
@@ -19,6 +23,25 @@ import torch
 from torch import nn
 
 TYPES = ("new", "L3hit", "L2reuse")
+
+
+def load_many(dirs, feats=None, T=None):
+    """Concatenate datasets (padded to the longest program, or to T); D["src"] = dataset index."""
+    parts = [load(d, feats) for d in dirs]
+    T = T or max(P["Xn"].shape[1] for P, _ in parts)
+    keys = ("Xn", "X", "y", "ytype", "y_rep", "split")
+    out = {k: [] for k in keys}; out["src"] = []
+    for i, (P, _) in enumerate(parts):
+        n, t = P["y"].shape
+        for k in keys:
+            v = P[k]
+            if v.ndim >= 2:
+                pad = np.zeros((n, T) + v.shape[2:], v.dtype) if k in ("Xn", "X") else np.full((n, T), -1, v.dtype)
+                pad[:, :t] = v; v = pad
+            out[k].append(v)
+        out["src"].append(np.full(n, i))
+    D = {k: np.concatenate(v) for k, v in out.items()}
+    return D, parts[0][1], T
 
 
 def load(ddir, feats=None):
@@ -76,8 +99,9 @@ def evaluate(model, D, idx, bs=64):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data-dir", required=True)
-    ap.add_argument("--test-dir")
+    ap.add_argument("--data-dir", required=True, nargs="+")
+    ap.add_argument("--test-dir", nargs="+")
+    ap.add_argument("--weights", help="comma-separated loss weight per --data-dir (default 1 each)")
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--hidden", type=int, default=64)
@@ -90,8 +114,10 @@ def main():
     a = ap.parse_args()
     torch.manual_seed(a.seed); rng = np.random.default_rng(a.seed)
     feats = [int(v) for v in a.feats.split(",")] if a.feats else None
-    D, meta = load(a.data_dir, feats)
+    D, meta, T = load_many(a.data_dir, feats)
+    wsrc = np.array([float(v) for v in a.weights.split(",")] if a.weights else [1.0] * len(a.data_dir), np.float32)
     tr = np.where(D["split"] == "train")[0]; va = np.where(D["split"] == "val")[0]
+    va_by = [va[D["src"][va] == i] for i in range(len(a.data_dir))]
     if a.max_train:
         tr = tr[:a.max_train]; va = va[:max(8, a.max_train // 10)]
     run = Path(a.run_dir); run.mkdir(parents=True, exist_ok=True)
@@ -108,13 +134,16 @@ def main():
             lg = batch_logits(model, D, j)
             y = torch.from_numpy(D["y"][j].astype(np.float32))
             m = y >= 0
-            loss = nn.functional.binary_cross_entropy_with_logits(lg[m], y[m])
+            w = torch.from_numpy(np.broadcast_to(wsrc[D["src"][j]][:, None], y.shape).copy())
+            loss = (nn.functional.binary_cross_entropy_with_logits(lg[m], y[m], reduction="none") * w[m]).sum() / w[m].sum()
             opt.zero_grad(set_to_none=True); loss.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step()
             tot += float(loss.detach()); nb += 1
-        ev = evaluate(model, D, va)
-        print(f"[ep {ep:2d}] loss={tot / max(nb, 1):.4f} val_acc={ev['acc']:.4f} "
-              + " ".join(f"{nm}={ev[f'acc_{nm}']:.4f}" for nm in TYPES) + f" ({time.time() - t0:.0f}s)", flush=True)
+        evs = [evaluate(model, D, v) for v in va_by]
+        ev = {"acc": float(np.mean([e["acc"] for e in evs])), "per_dataset": evs}
+        print(f"[ep {ep:2d}] loss={tot / max(nb, 1):.4f} val_acc(mean)={ev['acc']:.4f} | "
+              + " | ".join(f"{Path(dd).name} {e['acc']:.4f} new {e['acc_new']:.4f}" for dd, e in zip(a.data_dir, evs))
+              + f" ({time.time() - t0:.0f}s)", flush=True)
         torch.save({"model": model.state_dict(), "args": vars(a), "n_in": D["Xn"].shape[-1]}, run / "last.pt")
         if ev["acc"] > best["acc"]:
             best = dict(ev, epoch=ep)
@@ -122,12 +151,14 @@ def main():
     summary = {"best_val": best}
     if a.test_dir:
         model.load_state_dict(torch.load(run / "best.pt", weights_only=False)["model"])
-        T, _ = load(a.test_dir, feats)
-        te = evaluate(model, T, np.arange(len(T["y"])))
-        summary["test"] = te
-        print(f"[TEST] acc={te['acc']:.4f} " + " ".join(f"{nm}={te[f'acc_{nm}']:.4f}" for nm in TYPES)
-              + (f"  on repeated labels {te['acc_on_repeated']:.4f} vs run-to-run {te['ceiling_run_to_run']:.4f}"
-                 if "ceiling_run_to_run" in te else ""), flush=True)
+        summary["test"] = {}
+        for td in a.test_dir:
+            Te, _ = load(td, feats)
+            te = evaluate(model, Te, np.arange(len(Te["y"])))
+            summary["test"][Path(td).name] = te
+            print(f"[TEST {Path(td).name}] acc={te['acc']:.4f} " + " ".join(f"{nm}={te[f'acc_{nm}']:.4f}" for nm in TYPES)
+                  + (f"  on repeated labels {te['acc_on_repeated']:.4f} vs run-to-run {te['ceiling_run_to_run']:.4f}"
+                     if "ceiling_run_to_run" in te else ""), flush=True)
     (run / "summary.json").write_text(json.dumps(summary, indent=2))
     print(f"[done] best val {best['acc']:.4f} (epoch {best['epoch']}) -> {run / 'summary.json'}")
 

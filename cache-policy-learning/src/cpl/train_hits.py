@@ -49,6 +49,12 @@ def side_cols_of(data_dir: str | Path) -> tuple:
     return tuple(meta.get("side_cols", SIDE_COLS))
 
 
+def side_raw_of(data_dir: str | Path) -> set:
+    """Side columns given to the model as they are (meta.json ``side_raw``, e.g. probabilities), not log1p / 4."""
+    meta = json.loads((Path(data_dir) / "meta.json").read_text())
+    return set(meta.get("side_raw", []))
+
+
 def side_dim_of(data_dir: str | Path) -> int:
     import pyarrow.parquet as pq
     names = pq.read_schema(Path(data_dir) / "samples.parquet").names
@@ -131,9 +137,11 @@ def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int
         out["PS"], out["ED"] = PS, ED
     if use_side and all(c in df.columns for c in side_cols):
         SD = np.zeros((n, T, len(side_cols)), np.float16)
+        raw = side_raw_of(data_dir)
         for k, c in enumerate(side_cols):
             for i, v in enumerate(df[c]):
-                SD[i, : len(v), k] = np.log1p(np.asarray(v, np.float32)) / 4
+                v = np.asarray(v, np.float32)
+                SD[i, : len(v), k] = v if c in raw else np.log1p(v) / 4
         out["SD"] = SD
     if feed_outcomes:   # appended after the driver inputs (or alone)
         OF = np.zeros((n, T, OUTCOME_DIM), np.float16)

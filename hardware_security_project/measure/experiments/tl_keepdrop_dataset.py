@@ -62,7 +62,7 @@ def from_ms(d):
     """Many-set recording -> the fields program_rows needs (follower steps count as probe steps)."""
     d = dict(d)
     d["kind"] = np.where(d["leader"] == 1, KIND_LEADER, KIND_PROBE)
-    d["pf_step"] = np.full(len(d["kind"]), float(d["pfresh"]), np.float32)
+    d["pf_step"] = np.full(len(d["kind"]), float(d["pfresh"]) if "pfresh" in d else 0.0, np.float32)
     d["varying"], d["prelude"] = False, 0
     return d
 
