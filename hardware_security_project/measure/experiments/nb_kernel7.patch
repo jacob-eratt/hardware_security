@@ -1,0 +1,21 @@
+--- nb_km.c.orig	2026-12-05 18:32:13.155333057 -0600
++++ nb_km.c	2026-12-05 18:32:36.298661843 -0600
+@@ -1039,6 +1039,18 @@
+     #endif
+     #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 8, 0)
+     kallsym__vmalloc_node_range = (void*)kallsyms_lookup_name("__vmalloc_node_range");
++    if (!kallsym__vmalloc_node_range)   /* renamed in Linux 6.10 (memory allocation profiling) */
++        kallsym__vmalloc_node_range = (void*)kallsyms_lookup_name("__vmalloc_node_range_noprof");
++    if (!kallsym__vmalloc_node_range) {
++        pr_err("nanoBench: __vmalloc_node_range not found");
++        return -1;
++    }
++    #endif
++    #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
++    if (!set_memory_x || !set_memory_nx) {
++        pr_err("nanoBench: set_memory_x/nx not found");
++        return -1;
++    }
+     #endif
+     if (check_cpuid()) {
+         return -1;

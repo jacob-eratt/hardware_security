@@ -43,10 +43,17 @@ def data_geometry(data_dir: str | Path) -> dict:
 SIDE_COLS = ("drv_fresh", "drv_hits")
 
 
+def side_cols_of(data_dir: str | Path) -> tuple:
+    """Per-access extra-input columns: meta.json ``side_cols`` if given, else SIDE_COLS."""
+    meta = json.loads((Path(data_dir) / "meta.json").read_text())
+    return tuple(meta.get("side_cols", SIDE_COLS))
+
+
 def side_dim_of(data_dir: str | Path) -> int:
     import pyarrow.parquet as pq
     names = pq.read_schema(Path(data_dir) / "samples.parquet").names
-    return sum(c in names for c in SIDE_COLS) if all(c in names for c in SIDE_COLS) else 0
+    cols = side_cols_of(data_dir)
+    return len(cols) if all(c in names for c in cols) else 0
 
 
 HINT_COLS = ("hm_pred", "hm_fb")   # --hint: hand-written model's prediction (without / with past outcomes)
@@ -78,7 +85,8 @@ def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int
     cols = [c for c in ("accesses", "p_hit", "split", "sets") if c in names]
     if "psel" in names and "ev_dn" in names:
         cols += ["psel", "ev_dn"]
-    cols += [c for c in SIDE_COLS if c in names and use_side]
+    side_cols = side_cols_of(data_dir)
+    cols += [c for c in side_cols if c in names and use_side]
     if hint:
         missing = [c for c in HINT_COLS if c not in names]
         if missing:
@@ -121,9 +129,9 @@ def load_streams(data_dir: str | Path, split: str | None = None, num_blocks: int
         for i, (ps, ed) in enumerate(zip(df["psel"], df["ev_dn"])):
             PS[i, : len(ps)] = ps; ED[i, : len(ed)] = ed
         out["PS"], out["ED"] = PS, ED
-    if use_side and all(c in df.columns for c in SIDE_COLS):
-        SD = np.zeros((n, T, len(SIDE_COLS)), np.float16)
-        for k, c in enumerate(SIDE_COLS):
+    if use_side and all(c in df.columns for c in side_cols):
+        SD = np.zeros((n, T, len(side_cols)), np.float16)
+        for k, c in enumerate(side_cols):
             for i, v in enumerate(df[c]):
                 SD[i, : len(v), k] = np.log1p(np.asarray(v, np.float32)) / 4
         out["SD"] = SD

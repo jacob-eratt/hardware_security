@@ -70,19 +70,39 @@ Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a cop
 | `tl_victim.py` | victim order in one exact set after k insertions, with reuse; `x` probes the new lines |
 | `tl_hit_trace.py` | full victim sequences for hit scenarios; `@file.json` runs given scenarios, `FOLLOWER=1` runs them in a follower set held in keep mode |
 | `tl_trace_eval.py` | scores the in-set model on the victim / hit-trace JSONs, with trial-to-trial disagreement |
-| `tl_policy_model.py` | the written-down in-set policy (and FIFO / SRRIP baselines) |
+| `tl_policy_model.py` | the written-down in-set policy: `tl` (fits traces), `tl2` (better on long programs), FIFO / SRRIP baselines |
 | `tl_policy_check.py`, `tl_policy_eval.py`, `tl_policy_eval_stream.py` | random insert/reuse programs in one set (`PREFILL`, `REPEAT` env) and their scoring |
 | `tl_drop_npush.py` | drop-mode storage vs number of L2 pushers |
 | `tl_follower_victim.py` | victim test in follower sets with a keep or drop driver step before each insertion |
 | `tl_counter_fit.py` | fits the keep/drop counter on adaptive recordings; hand-written model with and without past outcomes |
 | `tl_hand_model_features.py` | adds the hand-written model's predictions (`hm_pred`, `hm_fb`) to a dataset as hint inputs |
 | `tl_counter_probe.py` | direct counter thresholds: fresh lines to drop (`NS` env), keep steps × reloads to keep (`KR` env) |
+| `tl_random_insert.py` | follower randomness: dead / L2-reused / L3-hit lines after a fill, leader vs follower, counter levels (`EXP=2`: mixed, L3 hit) |
+| `tl_long_follower.py` | long programs with many L3 hits, leader vs follower, 5 runs each (`FSETS` env picks follower sets) |
+| `tl_rule_search.py`, `tl_qlru_search.py` | rule-variant searches (victim choice, QLRU family) on long programs + traces; gave `tl2` |
+| `tl_victim_infer.py` | infers the real victims behind rule errors in the long programs |
 | `tl_multiset_program.py` | `record` / `eval`: random programs over 3 leader + 6 follower sets, mode driven by their own traffic |
+| `tl_long_dataset.py` | `build`: long-program recordings (`tl_long_follower.py`) -> single-set hit-model dataset for cache-policy-learning; `baselines`: scores `tl` / `tl2` on it |
+| `tl_multiset_slot_eval.py` | scores trained single-set slot models next to `tl` / `tl2` on the many-set programs, per leader / follower set |
+| `tl_multiset_dataset.py` | `build`: many-set recordings -> multi-set dataset (all sets of a program, leader flag and leader-traffic inputs); `eval`: scores a multi-set model (RESULTS 12-05 section 15) |
+| `nb_setup.sh` | nanoBench setup after each boot: prefetchers off, loads the patched module, 64 MB memory area, two L2 sanity checks |
+| `nb_l2_policy.sh`, `nb_l2_policy2.sh` | L2 policy search with nanoBench `replPolicy.py` on L2 sets 10 and 600 (round 2: 80-access sequences, 3 repeats); gave `QLRU_H00_M1_R0_U1` |
+| `nb_parse.py`, `nb_parse2.py` | score the `replPolicy.py` HTML tables: wrong sequences per policy and signed hit errors (`nb_parse2` accepts repeated measurements) |
+| `nb_kernel7.patch` | fixes nanoBench's kernel module for Linux 6.10+ (`__vmalloc_node_range` renamed `_noprof`; refuses to load if a looked-up function is missing) |
 
 Fix the clocks first: `sudo bash ../fix_clocks.sh on` (lasts until reboot; `off` restores).
 Scripts using the engine's counter op `c` (`tl_pmc_trial.py`) need
 `sudo sysctl kernel.perf_event_paranoid=2` or lower (until reboot); `tl_pmu_check.py` and
 `tl_cbox_scan.py` count with `perf` and need 0.
 Scripts from `tl_victim.py` on use exact sets (`set_of`), pushers at ^0x400 / ^0xC00 only, and the engine's `npush 0`.
+The `nb_*` scripts use nanoBench (github.com/andreas-abel/nanoBench, commit 36c077f), set up on
+the Tiger Lake in `~/l3_checks/nanoBench` (paths are hard-coded to `/home/jacob/l3_checks`):
+
+    git clone https://github.com/andreas-abel/nanoBench.git ~/l3_checks/nanoBench
+    cd ~/l3_checks/nanoBench/kernel && patch < <repo>/measure/experiments/nb_kernel7.patch && cd .. && make kernel
+
+Without the patch, the module crashes the kernel on Linux 6.10+. Run `nb_setup.sh` once after each
+boot (after `fix_clocks.sh on`), then the `nb_l2_policy*.sh` scripts, all with `sudo`. If the module
+ever crashes, reboot; do not `rmmod` (it hangs, and then so does the reboot).
 Scripts from `tl_latency_check.py` on assume fixed clocks; the earlier ones used the 120-cycle
 threshold, which is wrong when clocks vary.

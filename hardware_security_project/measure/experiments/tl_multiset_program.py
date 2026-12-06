@@ -15,7 +15,9 @@ tl_multiset_raw/prog_XXXX.npz. Then scores the hand-written model (tl_policy_mod
 counter), without and with past outcomes, and the "always keep" rule.
 
     python tl_multiset_program.py record [programs] [steps]
-    python tl_multiset_program.py eval
+      env OUT=dir, SEED=, PFRESH=0,0.05,0.2,0.5,1 (per program, the share of leader-target pushers that are
+      new lines instead of the reusable pool: drives the keep/drop mode; default 0 = as before)
+    KIND=tl2 python tl_multiset_program.py eval   (in-set rule, default tl)
 """
 import glob
 import os
@@ -26,14 +28,16 @@ import numpy as np
 THR = 160
 SAFE = (0x400, 0xC00)
 NPUSH_PER = 28
-OUT = "tl_multiset_raw"
+OUT = os.environ.get("OUT", "tl_multiset_raw")   # recording directory
+KIND = os.environ.get("KIND", "tl")              # in-set rule of tl_policy_model: tl or tl2
 
 
 def record(nprog, steps):
     from cpl.data.l3_engine import L3Engine, set_of
     from tl_counter import A_SETS, REST
     os.makedirs(OUT, exist_ok=True)
-    rng = np.random.default_rng(1205)
+    rng = np.random.default_rng(int(os.environ.get("SEED", "1205")))
+    pfresh_list = [float(v) for v in os.environ.get("PFRESH", "0").split(",")]
     with L3Engine(buf_mb=1024) as e:
         n = e.npages * 8
         for k in range(nprog):
@@ -55,6 +59,7 @@ def record(nprog, steps):
                            "push": {fl: [int(x) for x in rng.permutation(n)] for fl in SAFE},
                            "ppool": {fl: [int(x) for x in rng.choice(n, 64, replace=False)] for fl in SAFE},
                            "pset": {fl: set_of(e.phys(t ^ fl, np.arange(n))) for fl in SAFE}}
+            pfresh = float(rng.choice(pfresh_list))          # share of leader pushers that are new lines
             prog = [("f", t, x) for t in T for x in info[t]["pool"]]
             rec = []                                       # (target, line, leader, phase)
             pushrec = []                                   # leader-target pushers: (step, set key, line id)
@@ -71,11 +76,13 @@ def record(nprog, steps):
                     prog.append(("a", t, x))
                     for _p in range(NPUSH_PER):
                         fl = int(rng.choice(SAFE))
-                        if lead:
+                        if lead and rng.random() >= pfresh:
                             y = int(rng.choice(info[t]["ppool"][fl]))
                             pushrec.append((s, int(info[t]["pset"][fl][y]), (t ^ fl) * 100000 + y))
                         else:
                             y = info[t]["push"][fl].pop()
+                            if lead:                           # a new leader-set line (drop evidence)
+                                pushrec.append((s, int(info[t]["pset"][fl][y]), (t ^ fl) * 100000 + y))
                         prog.append(("l", t ^ fl, y))
                     rec.append((t, x, int(lead), kind))
                     s += 1
@@ -84,7 +91,7 @@ def record(nprog, steps):
             pr = np.array(pushrec, dtype=np.int64).reshape(-1, 3)
             np.savez(f, target=r[:, 0], line=r[:, 1], leader=r[:, 2], phase=r[:, 3], lat=lat,
                      gset=np.array([info[t]["g0"] for t in r[:, 0]]),
-                     push_step=pr[:, 0], push_set=pr[:, 1], push_line=pr[:, 2])
+                     push_step=pr[:, 0], push_set=pr[:, 1], push_line=pr[:, 2], pfresh=pfresh)
             hit = lat < THR
             print(f"program {k}: {len(rec)} steps, hit rate leader {hit[r[:, 2] == 1].mean():.3f} "
                   f"follower {hit[r[:, 2] == 0].mean():.3f}; follower by phase "
@@ -105,7 +112,7 @@ def evaluate(feedback, up, down, always_keep=False):
         j = 0
         for s_, (t, x, lead, h) in enumerate(zip(d["target"], d["line"], d["leader"], d["lat"] < THR)):
             key, x, lead = int(t), int(x), int(lead)
-            S = sets.setdefault(key, L3Set("tl"))
+            S = sets.setdefault(key, L3Set(KIND))
             p = x in S
             ok[lead][0] += p == h; ok[lead][1] += 1
             hit = h if feedback else p                     # what the model goes on from here
@@ -130,7 +137,7 @@ def evaluate(feedback, up, down, always_keep=False):
                 elif keep:
                     S.access(x)
             while j < len(pstep) and pstep[j] == s_:      # this step's leader pushers (untimed: model only)
-                P = psets.setdefault(int(pset_[j]), L3Set("tl")); y = ("p", int(pline[j]))
+                P = psets.setdefault(int(pset_[j]), L3Set(KIND)); y = ("p", int(pline[j]))
                 if P.lookup(y):
                     if y in unhit:
                         unhit.discard(y); c = min(1.0, c + up)

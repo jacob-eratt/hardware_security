@@ -12,6 +12,7 @@ line that disappeared at each step. Writes tl_hit_trace.json.
     FOLLOWER=1 ...: run in a follower set instead, with a keep-mode driver step (load 29 new lines in one
       leader set, then reload the previous step's 29: first L3 hits) before every load; writes
       <scenarios>_follower_out.json
+    BUF=1024: engine buffer in MB (default 256; pushers and driver lines repeat less with more)
 """
 import json
 import os
@@ -46,7 +47,7 @@ def main():
         names, outf = list(d), f.replace(".json", "_follower_out.json" if FOLLOWER else "_out.json")
     rng = np.random.default_rng(391)
     out = {}
-    with L3Engine() as e:
+    with L3Engine(buf_mb=int(os.environ.get("BUF", "256"))) as e:
         n = e.npages * 8
         T = int(rng.choice(REST if FOLLOWER else A_SETS))
         DRV = int(rng.choice(A_SETS))                       # keep driver: chain in one leader set

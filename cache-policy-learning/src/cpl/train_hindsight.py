@@ -33,6 +33,11 @@ one", is (P - 1 - misses before t) mod P: from MEASURED hit/miss only, valid whe
 in the measured set is a throttled insertion (followers in the throttled mode).
 A GRU did not learn mod-P counting from this loss (2 epochs: 6% right, chance 3%).
 
+``--bypass``: the model may also NOT store a missed line (Tiger Lake L3 drop mode). Hindsight
+allows it when the line's next access is not a hit and every forced eviction can still happen at a
+later miss. Per-access extra inputs (dataset meta ``side_cols``) go to the model's global state and
+its bypass score. Not combined with --observed-train.
+
 ``--counter-input P``: instead GIVE the model the counter as exact bookkeeping (cpl.model.
 slot_cache, like --use-ages), counted from its own misses; same phase-0 assumption.
 
@@ -52,7 +57,8 @@ import torch
 from cpl.model.hit_gru import NUM_BLOCKS
 from cpl.model.slot_cache import build_slot_model
 from cpl.observed import ObservedChooser
-from cpl.train_hits import base_rate_baseline, batch_arrays, batch_sets, data_geometry, evaluate, load_streams
+from cpl.train_hits import (base_rate_baseline, batch_arrays, batch_sets, data_geometry, evaluate, load_streams,
+                            side_dim_of)
 from cpl.utils.seed import set_seed
 
 N = NUM_BLOCKS
@@ -139,7 +145,31 @@ class HindsightChooser:
     def _misses_between(self, i, j, t, d):                            # misses in set j during (t, d)
         return int(self.cm[i, j, d - 1] - self.cm[i, j, t]) if d - 1 > t else 0
 
-    def _allowed(self, i, t, lines):
+    def _bypass_ok(self, i, t, lines):
+        """Not storing the missed line at t is consistent with the labels: its next access is not a
+        hit, and every line that must go before its deadline can still go at a LATER miss."""
+        d = int(self.nxt[i, t])
+        if d < FAR and d < self.L[i] and self.lab[i, d]:
+            return False
+        return self._feasible_without(i, t, lines)
+
+    def _feasible_without(self, i, t, lines):
+        j = int(self.Sl[i, t])
+        must = []
+        for w in range(len(lines)):
+            x = int(lines[w])
+            if x == self.N or self.last[i, x] < 0:
+                continue
+            d = int(self.nxt[i, self.last[i, x]])
+            if d < FAR and d < self.L[i] and not self.lab[i, d]:
+                must.append(d)
+        must.sort()
+        return all(k + 1 <= self._misses_between(i, j, t, d) for k, d in enumerate(must))
+
+    def _allowed(self, i, t, lines, store_new=False):
+        """Ways whose eviction keeps every label reachable. ``store_new``: the missed line at t is
+        stored too (bypass models), so its own deadline counts: if its next access is a miss it must
+        also leave at a later miss (a line that misses again could otherwise be stored for free)."""
         W = len(lines)
         j = int(self.Sl[i, t])
         free, must = [], []                                           # must: (deadline, way)
@@ -153,23 +183,29 @@ class HindsightChooser:
             elif not self.lab[i, d]:
                 must.append((d, w))
             # else: next access hits -> protected
+        if store_new:
+            d = int(self.nxt[i, t])
+            if d < FAR and d < self.L[i] and not self.lab[i, d]:
+                must.append((d, -1))                                  # the new line (cannot be the victim)
         must.sort()
 
         def feasible(ms):
             return all(k + 1 <= self._misses_between(i, j, t, d) for k, (d, _) in enumerate(ms))
 
         if feasible(must):
-            return free + [w for _, w in must]
-        return [w for j, (_, w) in enumerate(must) if feasible(must[:j] + must[j + 1:])]
+            return free + [w for _, w in must if w >= 0]
+        return [w for j, (_, w) in enumerate(must) if w >= 0 and feasible(must[:j] + must[j + 1:])]
 
     def __call__(self, t, way_lines, score):
-        B, W = score.shape
+        B, K = score.shape
         lines = way_lines.cpu().numpy()
+        W = lines.shape[1]
+        byp = K == W + 1                                              # model with a bypass option (last score)
         v = np.zeros((B, W), np.float32); ph = np.zeros(B, np.float32)
-        allowed = np.zeros((B, W), bool); use = np.zeros(B, np.float32)
+        allowed = np.zeros((B, K), bool); opts = np.ones((B, K), bool); use = np.zeros(B, np.float32)
         sc = score.detach().cpu().numpy()
         if self.explore > 0:
-            sc = sc + self.explore * -np.log(-np.log(np.random.rand(B, W).clip(1e-9, 1 - 1e-9)))
+            sc = sc + self.explore * -np.log(-np.log(np.random.rand(B, K).clip(1e-9, 1 - 1e-9)))
         for i in range(B):
             if not self.M[i, t]:
                 continue
@@ -181,12 +217,29 @@ class HindsightChooser:
                 else:                                                 # label hit, model says absent
                     self.n_incons += 1; self.cut[i] = True
                     empty = np.nonzero(lines[i] == self.N)[0]
-                    w = int(empty[0]) if (self.own_choice and len(empty)) else int(np.argmax(sc[i]))
+                    w = int(empty[0]) if (self.own_choice and len(empty)) else int(np.argmax(sc[i, :W]))
                     v[i, w] = 1.0
             else:
                 if len(where):                                        # label miss, model says present
                     self.n_incons += 1; self.cut[i] = True
                     v[i, int(where[0])] = 1.0                         # re-fetch into the same way
+                elif byp:                                             # options: any filled way, the lowest empty one, or bypass
+                    # A set that looks part-empty may hold lines the stream never shows (sets are not
+                    # flushed on the hardware), so a filled way may be the victim even then.
+                    empt = np.nonzero(lines[i] == self.N)[0]
+                    ways = [w for w in range(W) if lines[i, w] != self.N] + ([int(empt[0])] if len(empt) else [])
+                    al = [w for w in self._allowed(i, t, lines[i], store_new=True) if w in ways]
+                    if self._bypass_ok(i, t, lines[i]):
+                        al = al + [W]
+                    if not al:
+                        self.n_incons += 1; self.cut[i] = True
+                        al = ways + [W]
+                    opts[i] = False; opts[i, ways + [W]] = True
+                    if len(al) < len(ways) + 1:
+                        allowed[i, al] = True; use[i] = self.conf[i, t]
+                    c = al[int(np.argmax(sc[i, al]))]
+                    if c < W:
+                        v[i, c] = 1.0                                 # else: bypass, the line is not stored
                 elif (lines[i] == self.N).any():                      # fill-order naming
                     w = int(np.nonzero(lines[i] == self.N)[0][0])
                     if w not in self._allowed(i, t, lines[i]):
@@ -210,7 +263,8 @@ class HindsightChooser:
         if use.any():
             al = torch.from_numpy(allowed).to(score.device)
             u = torch.from_numpy(use).to(score.device)
-            lp = torch.logsumexp(score.masked_fill(~al, -1e9), -1) - torch.logsumexp(score, -1)
+            op = torch.from_numpy(opts).to(score.device)
+            lp = torch.logsumexp(score.masked_fill(~al, -1e9), -1) - torch.logsumexp(score.masked_fill(~op, -1e9), -1)
             self.losses.append(-(lp * u).sum()); self.n_dec += float(use.sum())
         dev = score.device
         return torch.from_numpy(v).to(dev), torch.from_numpy(ph).to(dev)
@@ -331,6 +385,8 @@ def main(argv=None):
                     help="batch by length: at most this many padded steps per batch (0 = random batches)")
     ap.add_argument("--ways", type=int, default=0,
                     help="associativity of the modelled cache level (0 = meta.json 'W', default 16)")
+    ap.add_argument("--bypass", action="store_true",
+                    help="the model may decline to store a missed line (adaptive keep/drop of L2 victims)")
     ap.add_argument("--seed", type=int, default=1234)
     ap.add_argument("--resume", action="store_true",
                     help="continue from <run-dir>/last.pt (saved after every epoch) if it exists")
@@ -341,6 +397,7 @@ def main(argv=None):
     run_dir = Path(args.run_dir); run_dir.mkdir(parents=True, exist_ok=True)
     geo = data_geometry(args.data_dir)
     args.num_blocks, args.s_max = geo["num_blocks"], geo["s_max"]
+    args.side_dim = side_dim_of(args.data_dir)              # per-access extra inputs of the dataset (meta side_cols)
     args.ways = args.ways or geo["ways"]
     args.n_set_ids = 0 if args.no_set_id else geo["n_set_ids"]
     args.use_global = not args.no_global
@@ -361,7 +418,7 @@ def main(argv=None):
                               "num_blocks": args.num_blocks, "sets": args.s_max, "n_set_ids": args.n_set_ids,
                               "d_set": args.d_set, "use_global": args.use_global,
                               "counter_period": args.counter_period, "counter_input": args.counter_input,
-                              "psel_mid": args.psel_mid})
+                              "psel_mid": args.psel_mid, "side_dim": args.side_dim, "bypass": args.bypass})
     if args.init_from:
         model.load_state_dict(torch.load(args.init_from, map_location="cpu", weights_only=False)["model"],
                               strict=not args.counter_period)          # a new counter output starts fresh
