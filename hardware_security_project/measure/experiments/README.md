@@ -85,6 +85,9 @@ Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a cop
 | `tl_long_dataset.py` | `build`: long-program recordings (`tl_long_follower.py`) -> single-set hit-model dataset for cache-policy-learning; `baselines`: scores `tl` / `tl2` on it |
 | `tl_multiset_slot_eval.py` | scores trained single-set slot models next to `tl` / `tl2` on the many-set programs, per leader / follower set |
 | `tl_multiset_dataset.py` | `build`: many-set recordings -> multi-set dataset (all sets of a program, leader flag and leader-traffic inputs); `eval`: scores a multi-set model (RESULTS 12-05 section 15) |
+| `tl_l2_castout_check.py` | replays the many-set programs through the measured L2 policy and rule `tl2`: follower-set losses vs L2 survival, previous outcome, gap and drop pressure (RESULTS 12-05 section 17) |
+| `tl_keepdrop_program.py` | `record`: direct keep/drop labels: follower probe chains (a new line re-accessed after its L2 castout, nothing else entering its L3 set) under leader traffic with varied drop pressure; `REPEAT=1` runs every program twice; `labels`: summary |
+| `tl_keepdrop_dataset.py` | `build`: keep/drop recordings (or `--ms`: labels mined from many-set recordings) -> dataset for `cpl.train_keepdrop`; `baselines`: always keep, hand counter (fitted / refitted), run-to-run ceiling |
 | `nb_setup.sh` | nanoBench setup after each boot: prefetchers off, loads the patched module, 64 MB memory area, two L2 sanity checks |
 | `nb_l2_policy.sh`, `nb_l2_policy2.sh` | L2 policy search with nanoBench `replPolicy.py` on L2 sets 10 and 600 (round 2: 80-access sequences, 3 repeats); gave `QLRU_H00_M1_R0_U1` |
 | `nb_parse.py`, `nb_parse2.py` | score the `replPolicy.py` HTML tables: wrong sequences per policy and signed hit errors (`nb_parse2` accepts repeated measurements) |
