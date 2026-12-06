@@ -33,6 +33,29 @@ SLICE_BITS_4 = (
 )
 
 
+# The per-slice set index is PA bits 6-16 plus one hashed bit (not PA bit 17): the parity of these
+# bits, measured by measure/experiments/tl_index_hash.py. Equivalent masks differ by the slice-hash
+# bits. The first fit (bits 31-33 constant in that buffer) gave (18, 22, 26, 29), which is wrong for
+# buffers where bits 31-33 vary (403 of 1227 evictions unexplained); a refit with bits 17-33 varying
+# gave (18, 22, 26, 30), which explains both recordings equally well (38 and 18 unexplained).
+HALF_BITS = (18, 22, 26, 30)
+
+
+def half_of(pa: np.ndarray, bits=HALF_BITS) -> np.ndarray:
+    """The hashed 12th set-index bit of each physical address."""
+    pa = np.asarray(pa, dtype=np.uint64)
+    par = np.zeros(pa.shape, dtype=np.uint64)
+    for k in bits:
+        par ^= (pa >> np.uint64(k)) & np.uint64(1)
+    return par.astype(np.int64)
+
+
+def set_of(pa: np.ndarray) -> np.ndarray:
+    """Global L3 set id: slice * 4096 + (PA bits 6-16) * 2 + hashed bit."""
+    pa = np.asarray(pa, dtype=np.uint64)
+    return slice_of(pa) * 4096 + ((pa >> np.uint64(6)) & np.uint64(0x7FF)).astype(np.int64) * 2 + half_of(pa)
+
+
 def slice_of(pa: np.ndarray, bits=SLICE_BITS_4) -> np.ndarray:
     pa = np.asarray(pa, dtype=np.uint64)
     out = np.zeros(pa.shape, dtype=np.int64)
@@ -97,6 +120,15 @@ class L3Engine:
             f.writelines(f"{o} {s} {i}\n" for o, s, i in prog)
         self.cmd(f"ops {npush} {fi} {fo}")
         return np.fromfile(fo, dtype=np.uint16)
+
+    def ops_pmc(self, prog, npush: int = 32):
+        """Like ops, and op 'c' (set/idx ignored, give 0 0) snapshots the L2 eviction counters.
+        Returns (cycles per 'a', counters per 'c' as an (n, 3) uint64 array with columns
+        l2_lines_out.silent, l2_lines_out.non_silent, l2_lines_in.all). Needs
+        kernel.perf_event_paranoid <= 2 (user-only counting)."""
+        t = self.ops(prog, npush)
+        pm = np.fromfile(str(self.dir / "prog.out") + ".pmc", dtype=np.uint64).reshape(-1, 3)
+        return t, pm
 
     def evsel(self, set_: int, rows, trials: int = 10, npush: int = 32) -> np.ndarray:
         """rows: list of (x, [e1..ek]); eviction rate of x by the e's, per row."""

@@ -69,8 +69,10 @@ class SlotCacheModel(nn.Module):
                  d_way: int = 32, d_glob: int = 32, d_mlp: int = 64, d_pos: int = 8,
                  use_ages: bool = False, n_set_ids: int = 0, d_set: int = 16,
                  use_global: bool = True, counter_period: int = 0,
-                 counter_input: int = 0, psel_mid: int = 0) -> None:
+                 counter_input: int = 0, psel_mid: int = 0, side_dim: int = 0,
+                 bypass: bool = False) -> None:
         super().__init__()
+        self.side_dim, self.bypass = side_dim, bypass
         self.N, self.W, self.S = num_blocks, ways, sets
         self.use_ages, self.use_global = use_ages, use_global
         self.counter_input, self.psel_mid = counter_input, psel_mid
@@ -81,8 +83,11 @@ class SlotCacheModel(nn.Module):
         self.h0 = nn.Parameter(torch.randn(ways, d_way) * 0.1)          # per-way initial state
         # way input: [hit here, filled here, was empty, own id, used-way id, set mean, global, (ages), (e)]
         self.way_cell = nn.GRUCell(3 + 2 * d_pos + d_way + d_glob + d_age + d_e, d_way)
-        # global input: [mean of new way states, hit, (e)]
-        self.glob_cell = nn.GRUCell(d_way + 1 + d_e, d_glob)
+        # global input: [mean of new way states, hit, (e), (side: per-access extra inputs)]
+        self.glob_cell = nn.GRUCell(d_way + 1 + d_e + side_dim, d_glob)
+        # bypass head (optional): score of NOT storing the missed line, from [global, side, set mean]
+        self.bypass_head = (nn.Sequential(nn.Linear(d_glob + side_dim + d_way, d_mlp), nn.ReLU(), nn.Linear(d_mlp, 1))
+                            if bypass else None)
         # scorer input: [way state, own id, set mean, global, was empty, (ages), (e)]
         self.scorer = nn.Sequential(nn.Linear(d_way + d_pos + d_way + d_glob + 1 + d_age + d_e, d_mlp),
                                     nn.ReLU(), nn.Linear(d_mlp, 1))
@@ -95,7 +100,7 @@ class SlotCacheModel(nn.Module):
     def forward(self, accesses: torch.Tensor, sets: torch.Tensor | None = None,
                 set_ids: torch.Tensor | None = None, chooser=None, return_contents: bool = False,
                 return_counter: bool = False, psel: torch.Tensor | None = None,
-                ev_dn: torch.Tensor | None = None):
+                ev_dn: torch.Tensor | None = None, side: torch.Tensor | None = None):
         """``accesses`` [B, T] block ids (pad = N). ``sets`` [B, T] local set slot
         0..S-1 of each access (spec §3.4; default all 0 = single set). ``set_ids`` [B, T]
         global set index, embedded as the set identity e(a) when the model has one.
@@ -103,7 +108,14 @@ class SlotCacheModel(nn.Module):
         trainer make the decision. Returns logits [B, T]; with ``return_contents`` also
         the line held by each way of the accessed set after every access, [B, T, W]
         (-1 = empty). With ``return_counter`` (model with a counter output) the trainer
-        reads the counter logits [B, T, P] from ``self.counter_logits``. Any integer dtype is accepted (datasets store ids compactly)."""
+        reads the counter logits [B, T, P] from ``self.counter_logits``. Any integer dtype is accepted (datasets store ids compactly).
+        ``side`` [B, T, side_dim]: per-access extra inputs (model with ``side_dim``), given to the
+        global state update and the bypass head. With ``bypass`` the model may also decline to
+        store a missed line: the chooser then gets W + 1 scores (last = bypass) and returns an
+        all-zero victim row to bypass; running free, the model bypasses when that score beats
+        the way it would fill."""
+        if self.side_dim and side is None:
+            raise ValueError("this model has side inputs; the data must carry them")
         accesses = accesses.long()
         sets = None if sets is None else sets.long()
         set_ids = None if set_ids is None else set_ids.long()
@@ -160,12 +172,22 @@ class SlotCacheModel(nn.Module):
                 cnt = nn.functional.one_hot((P_ - 1 - n_miss) % P_, P_).float()
                 extra = extra + [cnt[:, None].expand(-1, W, -1)]
             score = self.scorer(torch.cat([hs, pos, summ, gx, empty[..., None]] + extra + exw, -1)).squeeze(-1)
+            sd = [side[:, t].float()] if self.side_dim else []
+            if self.bypass:
+                bscore = self.bypass_head(torch.cat([g] + sd + [hs.mean(1)], -1)).squeeze(-1)    # [B]
             if chooser is not None:
-                v, hit = chooser(t, ls, score)
+                v, hit = chooser(t, ls, torch.cat([score, bscore[:, None]], -1) if self.bypass else score)
             else:
                 lowest_empty = torch.where(empty > 0, -idx, torch.full_like(empty, -1e9))
-                pick = torch.where(empty.any(-1, keepdim=True), lowest_empty, score).argmax(-1)
+                if self.bypass:                                          # filled ways or the lowest empty one
+                    first_e = nn.functional.one_hot(lowest_empty.argmax(-1), W).bool() & (empty > 0)
+                    pick = score.masked_fill((empty > 0) & ~first_e, -1e9).argmax(-1)
+                else:
+                    pick = torch.where(empty.any(-1, keepdim=True), lowest_empty, score).argmax(-1)
                 v = nn.functional.one_hot(pick, W).float()               # fill-order naming
+                if self.bypass:                                          # compare with the way it would fill
+                    s_pick = score.gather(1, pick[:, None]).squeeze(1)
+                    v = v * (bscore <= s_pick).float()[:, None]
             hit = hit * valid.float()
             thr = (ps_t >= self.psel_mid).float() if self.psel_mid else 1.0
             n_miss = n_miss + ((1 - hit) * valid.float() * thr).long()
@@ -177,7 +199,7 @@ class SlotCacheModel(nn.Module):
             x = torch.cat([e_hit[..., None], e_fill[..., None], empty[..., None], pos, used, summ, gx] + extra + exw, -1)
             hs_new = self.way_cell(x.reshape(B * W, -1), hs.reshape(B * W, -1)).view(B, W, -1)
             if self.use_global:
-                g_new = self.glob_cell(torch.cat([hs_new.mean(1), hit[:, None]] + ex, -1), g)
+                g_new = self.glob_cell(torch.cat([hs_new.mean(1), hit[:, None]] + ex + sd, -1), g)
             else:                                   # ablation: g stays 0, no cross-set state
                 g_new = g
 
@@ -206,7 +228,8 @@ def build_slot_model(cfg: dict) -> SlotCacheModel:
                           use_ages=cfg.get("use_ages", False), n_set_ids=cfg.get("n_set_ids", 0),
                           d_set=cfg.get("d_set", 16), use_global=cfg.get("use_global", True),
                           counter_period=cfg.get("counter_period", 0),
-                          counter_input=cfg.get("counter_input", 0), psel_mid=cfg.get("psel_mid", 0))
+                          counter_input=cfg.get("counter_input", 0), psel_mid=cfg.get("psel_mid", 0),
+                          side_dim=cfg.get("side_dim", 0), bypass=cfg.get("bypass", False))
 
 
 def slot_from_ckpt(ck: dict) -> SlotCacheModel:
@@ -218,6 +241,7 @@ def slot_from_ckpt(ck: dict) -> SlotCacheModel:
                           "n_set_ids": a.get("n_set_ids", 0), "d_set": a.get("d_set", 16),
                           "use_global": a.get("use_global", True),
                           "counter_period": a.get("counter_period", 0),
-                          "counter_input": a.get("counter_input", 0), "psel_mid": a.get("psel_mid", 0)})
+                          "counter_input": a.get("counter_input", 0), "psel_mid": a.get("psel_mid", 0),
+                          "side_dim": a.get("side_dim", 0), "bypass": a.get("bypass", False)})
     m.load_state_dict(ck["model"])
     return m
