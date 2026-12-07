@@ -20,7 +20,8 @@ the L2 (no label). Filler sets: ordinary reuse traffic (pool of 16) when no prob
           program from keep mode), REPEAT=1 (run every program twice: lat_rep, lat2_rep = 2nd run),
           WIPE=P (before each run, in the same engine call: load P x 2 MiB pages then clflush them,
           emptying the L3 of lines not ours; tl_wipe_check.py; default 0 = off), FILL=1 (with WIPE:
-          leave every set full of our own sweep lines instead of empty)
+          leave every set full of our own sweep lines instead of empty), NBFLUSH=1 (before each run,
+          WBINVD through nanoBench: sudo -n /usr/local/sbin/nbflush, install_nbflush.sh; tl_wbinvd_check.py)
 Half the programs keep one pfresh; the other half draw a new pfresh per phase (the mode moves both
 ways). pf_step = pfresh in force at each step.
     python tl_keepdrop_program.py labels [dir]      quick summary of the labels
@@ -48,6 +49,12 @@ def record(nprog, steps):
     repeat = os.environ.get("REPEAT", "0") == "1"
     wipe = int(os.environ.get("WIPE", "0"))
     fill = os.environ.get("FILL", "0") == "1"
+    nbflush = os.environ.get("NBFLUSH", "0") == "1"
+    if nbflush:
+        import subprocess
+        flush_all = lambda: subprocess.run(["sudo", "-n", "/usr/local/sbin/nbflush"], check=True)
+    else:
+        flush_all = lambda: None
     if wipe:
         from tl_wipe_check import wipe_ops
         wipe_prog = wipe_ops(wipe, flush=not fill)
@@ -132,7 +139,10 @@ def record(nprog, steps):
             prog = [("f", st, i) for st, i in used] + prog                 # start from a flushed state
             if wipe:
                 prog = wipe_prog + prog
+            flush_all()
             lat_all = e.ops(prog, npush=0).astype(np.uint16)
+            if repeat:
+                flush_all()
             lat_all2 = e.ops(prog, npush=0).astype(np.uint16) if repeat else lat_all
             r = np.array(rec, dtype=np.int64)
             first = np.cumsum(np.concatenate([[0], 1 + r[:-1, 5]]))      # index of each step's first 'a'
@@ -149,7 +159,7 @@ def record(nprog, steps):
                      gset=np.array([info[t]["g0"] for t in r[:, 0]]),
                      push_step=pr[:, 0], push_set=pr[:, 1], push_line=pr[:, 2], pfresh=pfresh,
                      probe_sets=np.array(tp), filler_sets=np.array(tf), leader_sets=np.array(tl),
-                     pf_step=np.array(pfs, dtype=np.float32), varying=varying, prelude=prelude, wipe=wipe, fill=fill, **extra)
+                     pf_step=np.array(pfs, dtype=np.float32), varying=varying, prelude=prelude, wipe=wipe, fill=fill, nbflush=nbflush, **extra)
             lab = labels_of(np.load(f))
             kept = [lab["kept"][lab["prev"] == p].mean() if (lab["prev"] == p).any() else float("nan")
                     for p in range(3)]

@@ -91,6 +91,10 @@ Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a cop
 | `tl_keepdrop_l3_check.py` | tl2 replay of many-set recordings with keep/drop from a trained keep/drop model or the hand counter (`counter`); follower-set hit/miss vs tl2 alone |
 | `tl_drop_analysis.py` | what a drop does: probe-chain kept rate by gap; runs of extra errors in free-running replay; replay synchronised with measured outcomes |
 | `tl_wipe_check.py` | `wipecheck`: does the user-space L3 wipe (`wipe_ops`: leader sweep, keep steps, chunked follower sweep) empty leader and follower sets; `compare`: run-to-run agreement of keep/drop recordings per reset setting (RESULTS 12-06 section 5) |
+| `tl_victim_eval.py` | victim traces (`tl_hit_trace.py` outputs): right victim given the true set contents, for slot models, tl / tl2, LRU, FIFO, random (RESULTS 12-06 section 7b) |
+| `tl_wbinvd_check.py`, `_wbinvd_run.sh` | WBINVD reset test: does `nbflush` empty the L3 (`flushcheck`), and do repeat recordings agree better with it (recorder `NBFLUSH=1`; RESULTS 12-06 section 5b) |
+| `_tl_victims_run.sh` | measured victims in leader sets with `cpl.data.tl_probe_victims`: test sets s5 / s41, then 30 training chunks, one recorder at a time (RESULTS 12-06 section 8b) |
+| `nbflush`, `install_nbflush.sh` | root script that runs WBINVD once on core 2 through the nanoBench module, and its one-time installer (passwordless sudo for that command only) |
 | `tl_leader_eval.py` | leader-set streams of long-program recordings: rules, slot models and GRUs (free-running) vs the 5-run majority, by pattern and pool; noise ceiling; tl2 errors by gap (RESULTS 12-06 sections 6-7) |
 | `nb_setup.sh` | nanoBench setup after each boot: prefetchers off, loads the patched module, 64 MB memory area, two L2 sanity checks |
 | `nb_l2_policy.sh`, `nb_l2_policy2.sh` | L2 policy search with nanoBench `replPolicy.py` on L2 sets 10 and 600 (round 2: 80-access sequences, 3 repeats); gave `QLRU_H00_M1_R0_U1` |

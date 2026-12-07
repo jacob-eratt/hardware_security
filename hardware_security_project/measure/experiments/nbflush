@@ -1,0 +1,29 @@
+#!/bin/bash
+# nbflush -- run WBINVD (write back and empty every cache level) once, on CPU 2, through the
+# nanoBench kernel module. Used between L3 recordings to start each run from an empty cache
+# (measure/experiments/tl_wbinvd_check.py, tl_keepdrop_program.py NBFLUSH=1).
+#
+# Installed root-owned at /usr/local/sbin/nbflush by install_nbflush.sh; sudoers allows exactly
+# this command without a password. It takes no arguments and reads nothing from a user's files:
+# the code file is root-owned (/usr/local/lib/nbflush/wbinvd.bin, the two bytes 0f 09 = wbinvd).
+# Needs the nanoBench module (nb) loaded; does nothing else to the machine.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+CODE=/usr/local/lib/nbflush/wbinvd.bin
+CPU=2                                    # the L3 engine's core (cpl.data.l3_engine default)
+
+[ "$#" -eq 0 ] || { echo "nbflush takes no arguments" >&2; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
+[ -e /sys/nb ] || { echo "nanoBench module (nb) not loaded" >&2; exit 1; }
+[ "$(od -An -tx1 "$CODE" | tr -d ' \n')" = "0f09" ] || { echo "$CODE is not wbinvd" >&2; exit 1; }
+
+cat /sys/nb/reset > /dev/null            # clear earlier nanoBench settings (code, counters, init)
+echo -n "$CODE" > /sys/nb/code
+echo 1 > /sys/nb/unroll_count
+echo 0 > /sys/nb/loop_count
+echo 1 > /sys/nb/n_measurements
+echo 0 > /sys/nb/warm_up
+echo 0 > /sys/nb/initial_warm_up
+echo 1 > /sys/nb/basic_mode
+taskset -c "$CPU" cat /proc/nanoBench > /dev/null
