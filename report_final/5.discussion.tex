@@ -1,0 +1,52 @@
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\textbf{Hit/miss is not enough.} The clearest lesson of this project is the
+gap between the two data curation attempts. A model trained on hit/miss labels
+alone predicts 96--97\% of accesses correctly on both processors, which looks
+like success, yet it picks the wrong victim in 9\% of evictions on the
+Celeron and 29\% on the Tiger Lake. Many different policies explain the same
+hit/miss data, and the model settles on one of them. For an attack that needs
+to know which line leaves the set, the victim is what matters, and it has to
+be measured. The cost is the replay: every miss requires its own run of the
+program from a reset, so recording 382k Tiger Lake victims took about five
+hours of machine time.
+
+\textbf{Not as black-box as we hoped.} We set out to treat the cache as a
+black box, but clean data required a great deal of knowledge about the
+machine. We needed root access to turn off prefetchers, read physical
+addresses and pin the clocks; we needed the L3 slice and index hashes before
+we could even name a set; and we had to discover the keep/drop mode before we
+could find sets whose behavior was stable. Each of these problems first
+appeared as an unexplained drop in model accuracy. The model was useful for
+detecting such problems, but solving them required ordinary
+reverse-engineering. Existing tools also overlap with our goal: with the right
+reset sequence, nanoBench identified the Celeron L2 policy exactly, and it
+identified the Tiger Lake L2 policy directly.
+
+\textbf{Where a learned model helps.} The learned model is most useful where
+rule fitting struggles. On the Tiger Lake L3 leader sets, the best rule we
+could write picks 63\% of measured victims and the learned model 96\%. The
+learned keep/drop predictor also beat our hand-fitted counter. A learned model
+also gives a ranking of likely victims, not just one answer: its top two
+choices contain the true victim 99.7\% of the time on the Tiger Lake, which an
+attacker could use to build eviction sets with a known success rate.
+
+\textbf{Limitations.}
+\begin{itemize}
+    \item \textbf{Privileged, quiet measurements.} All data was recorded with
+    root access, prefetchers off, fixed clocks and no other workload. A real
+    attacker has none of these, and we observed that another process's memory
+    traffic alone made the Tiger Lake L3 look partly random.
+    \item \textbf{Leader sets only.} Our Tiger Lake victim results cover the 64
+    leader indexes per slice, about 1.6\% of the L3. Follower sets add the
+    keep/drop decision, which we predict at about 97\% but which compounds into
+    91\% hit/miss accuracy running free.
+    \item \textbf{Hardware repeatability.} The Tiger Lake does not always repeat
+    itself: identical runs disagree on about 3\% of keep/drop decisions and
+    diverge on long programs. Our test sets keep only the repeatable parts of
+    each program, so their scores apply to behavior the chip repeats.
+    \item \textbf{One level at a time.} We modeled the Celeron L1 and L2
+    together, but on the Tiger Lake we isolated the L3 with pushers and did not
+    model the L1, nor the full hierarchy for an arbitrary program.
+\end{itemize}

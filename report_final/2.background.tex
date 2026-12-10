@@ -1,0 +1,86 @@
+\section{Background}
+\label{sec:background}
+
+\subsection{CPU Caches and Replacement Policies}
+Modern processors use a hierarchy of caches (L1, L2 and L3) to reduce memory
+latency. Most caches are set-associative: each memory line maps to one set,
+and each set holds a fixed number of lines, its ways. When a full set must
+store a new line, the replacement policy chooses which line to evict, the
+\emph{victim}. Common policies include:
+\begin{itemize}
+    \item \textbf{Least Recently Used (LRU):} evicts the line that has gone
+    unused the longest.
+    \item \textbf{First-In First-Out (FIFO):} evicts the line that has been in
+    the set the longest.
+    \item \textbf{Pseudo-LRU (PLRU):} approximates LRU with less state, either
+    with a binary tree of bits (tree-PLRU) or with one bit per way (bit-PLRU).
+    \item \textbf{Re-Reference Interval Prediction (RRIP)}~\cite{jaleel2010rrip}:
+    each line has a small age, typically 0--3, that predicts how soon it will
+    be used again. A hit resets the age to 0. On a miss, a line of age 3 is
+    evicted; if none exists, all ages are incremented until one reaches 3.
+    \emph{Static RRIP (SRRIP)} inserts new lines at age 2, which protects
+    frequently used lines from streams of lines used only once.
+    \emph{Bimodal RRIP (BRRIP)} inserts most new lines at age 3 and only a
+    few at age 2, which keeps part of a working set that is larger than the
+    cache. \emph{Dynamic RRIP (DRRIP)} chooses between the two at run time.
+\end{itemize}
+
+Intel caches use variants of RRIP. Abel and Reineke~\cite{abel2020nanobench}
+describe them as a family of \emph{quad-age LRU} (QLRU) policies, named for
+example \texttt{QLRU\_H00\_M1\_R0\_U1}. The name records how a hit changes a
+line's age (H), the age of a newly inserted line (M), which age-3 line is
+chosen when several exist (R), and how ages are updated when no line has age
+3 (U). We use these names for the policies we identified.
+
+\subsection{Set Dueling and Adaptive Last-Level Caches}
+An adaptive cache must decide which of two behaviors works better for the
+current program. \emph{Set dueling}~\cite{qureshi2007adaptive} answers this
+with a few \emph{leader sets}. Some leader sets always use behavior A and
+others always use behavior B. A shared saturating counter (PSEL) moves one way
+on misses in A's leaders and the other way on misses in B's leaders, and all
+remaining \emph{follower sets} use whichever behavior the counter currently
+favors. DRRIP uses set dueling to choose between SRRIP and BRRIP. Earlier
+measurements showed that Intel LLCs since Ivy Bridge are adaptive in this
+way~\cite{wong2013ivb}.
+
+On Intel processors whose L3 is not inclusive of the L2, the L3 is filled
+mainly with lines that the L2 evicts. Intel server documentation describes an
+option called ``LLC dead line allocation'': when a line leaves the L2, the
+core can flag it as \emph{dead} (unlikely to be read again), and the L3 may
+then decline to store it. How this decision is made is not documented. We
+found that the Tiger Lake L3 uses set dueling for exactly this decision
+(Section~\ref{sec:setdueling}).
+
+\subsection{Cache Replacement and Hardware Security}
+In a Prime+Probe attack~\cite{osvik2006cache}, the attacker fills a cache set
+with its own lines (prime), lets the victim run, and then times its own lines
+again (probe): a slow line was evicted, so the victim used that set. Building
+the \emph{eviction set}, a group of addresses that maps to the target set and
+reliably evicts it, depends on the replacement policy~\cite{vila2019evictionsets}.
+Under LRU, $W$ congruent lines evict any line from a $W$-way set; under RRIP
+or an adaptive policy, the same $W$ lines may leave the target in place.
+Reload+Refresh~\cite{briongos2020reload} goes further and uses detailed
+knowledge of the policy to detect the victim's accesses without causing
+evictions of its lines. Each of these attacks needs an accurate prediction of
+which line leaves the set.
+
+\subsection{Reverse-Engineering Replacement Policies}
+A replacement policy can be studied by running controlled access sequences in
+one set and observing which accesses hit. nanoBench~\cite{abel2020nanobench}
+runs random sequences, counts hits with performance counters, and compares
+the counts with several hundred candidate policies. CacheQuery~\cite{vila2020cachequery}
+learns the policy as a finite automaton, which requires resetting the set to a
+known state before each query. Both approaches assume the policy is
+deterministic and can be reset, and both return a rule from a fixed space of
+candidates. Hardware measurements are also affected by prefetchers, other
+processes, frequency changes and the act of probing itself, since loading a
+line to time it changes the cache state.
+
+\subsection{Neural Sequence Models}
+A Gated Recurrent Unit (GRU)~\cite{cho2014gru} is a recurrent network that
+keeps a hidden state and updates it at each step of a sequence, using gates to
+decide how much of the old state to keep. Replacement policies are themselves
+small state machines updated at every access, so a GRU is a natural candidate
+for learning one. Earlier work applied deep learning to cache replacement to
+design better policies~\cite{shi2019deep}; we instead use it to imitate an
+existing, unknown policy.

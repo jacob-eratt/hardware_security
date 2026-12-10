@@ -1,0 +1,55 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Many cache side-channel attacks, including Prime+Probe~\cite{osvik2006cache}
+and Reload+Refresh~\cite{briongos2020reload}, rely on making a specific line
+leave the cache, or on knowing which line will leave next. Both depend on the
+cache's replacement policy. Processor vendors do not document these policies,
+and the policies of last-level caches (LLCs) are often adaptive: they change
+their behavior at run time based on the program's own traffic. An attacker or
+an analyst who assumes the wrong policy builds eviction sets that fail
+unpredictably.
+
+Earlier work recovered replacement policies by fitting measurements to a list of
+candidate policies (nanoBench~\cite{abel2020nanobench}) or by learning a
+finite automaton from carefully chosen queries
+(CacheQuery~\cite{vila2020cachequery}). Both work best when the policy belongs to
+a known family and the cache state can be reset. We take a different route: we
+train a neural sequence model to reproduce the cache's behavior directly from
+measured accesses, without telling it which policy family to expect. The aim is
+a model that answers the questions an attack needs, namely whether an access
+will hit and which line a miss will evict, even when the policy matches no
+textbook rule.
+
+Our model (Section~\ref{sec:approach}) keeps an exact record of which line sits
+in each way of each set, and uses a small Gated Recurrent Unit (GRU) to choose
+the victim at every miss. We validated it on simulated caches running LRU, FIFO,
+tree-PLRU, SRRIP and DRRIP, and then applied it to real hardware: the L1 and L2
+of an Intel Celeron N3450 and the L3 of an Intel Tiger Lake i7-1185G7.
+
+Our main contributions are:
+\begin{itemize}
+    \item \textbf{A measurement pipeline} that records clean per-access
+    hit/miss labels on both processors, in an environment controlled with root
+    access (prefetchers off, pinned core and clocks, physical addresses).
+    \item \textbf{Two ways to curate training data} and a direct comparison of
+    them. Hit/miss labels alone (Attempt~1) give a model that predicts hit/miss
+    well but often picks the wrong victim. Measuring each victim by replaying the
+    program and probing the set (Attempt~2) raises right-victim accuracy from
+    91.1\% to 99.94\% on the Celeron L2 and from 71.2\% to 96.3\% in the Tiger
+    Lake L3, with the same accuracy on sets never used in training.
+    \item \textbf{A characterization of the Tiger Lake L3's adaptive behavior.}
+    A fixed group of 64 leader set indexes per slice always stores lines evicted
+    from the L2. All other sets switch together between keeping and dropping
+    such lines, driven by whether the lines in the leader sets are reused or
+    ``dead''. A learned model predicts this decision about as well as identical
+    hardware runs agree with each other, but the exact rule stayed out of reach.
+\end{itemize}
+
+The rest of this report is organized as follows. Section~\ref{sec:background}
+reviews caches, replacement policies and their role in security.
+Section~\ref{sec:threat} states what we assume about access to the machine.
+Section~\ref{sec:approach} describes the model, the measurement environment and
+both data curation approaches, and Section~\ref{sec:evaluation} presents the
+results. Section~\ref{sec:discussion} discusses limitations, and
+Section~\ref{sec:conclusion} concludes.

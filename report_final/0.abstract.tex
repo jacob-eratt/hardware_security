@@ -1,0 +1,28 @@
+\begin{abstract}
+Cache side-channel attacks such as Prime+Probe depend on knowing
+which line a cache evicts, but the replacement policies of
+commercial processors are undocumented, and a wrong guess makes
+eviction sets unreliable. In this project we ask whether a learned
+model can reproduce a cache's replacement behavior from
+measurements alone. Our model pairs an exact record of each set's
+contents with a small GRU-based replacement unit that chooses the
+victim at every miss. We validated it on simulated LRU, FIFO,
+tree-PLRU, SRRIP and DRRIP caches and then applied it to the L1 and
+L2 of an Intel Celeron N3450 and to the L3 of an Intel Tiger Lake
+i7-1185G7. We compare two ways of building training data. Trained
+on per-access hit/miss labels alone, the model predicts hit/miss
+well (96.3\% on the Celeron L2, 97.5\% on the Tiger Lake L3) but
+picks the right victim only 91.1\% and 71.2\% of the time. Adding
+victims measured by replaying each program up to a miss and probing
+the set raises right-victim accuracy to 99.94\% and 96.3\%, and to
+99.89\% and 96.4\% on cache sets never used in training. We also
+characterize the Tiger Lake L3's adaptive behavior: 64 leader set
+indexes per slice always store lines evicted from the L2, while all
+other sets switch together between storing and dropping them,
+driven by whether lines in the leader sets are reused (``dead''
+lines push toward dropping). A learned model predicts this keep or
+drop decision with 96.6--97.1\% accuracy, close to the 97\%
+agreement between identical hardware runs, but we could not recover
+the exact set-dueling rule, so our Tiger Lake victim results are
+limited to leader sets.
+\end{abstract}

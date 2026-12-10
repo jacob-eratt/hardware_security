@@ -1,0 +1,35 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+We showed that a small learned model, which pairs an exact record of each
+set's contents with a GRU-based replacement unit, can reproduce the
+replacement behavior of real processor caches. On simulated caches it learns
+LRU, FIFO, tree-PLRU, bit-PLRU and SRRIP almost exactly, and it follows an
+adaptive DRRIP cache through mode switches when given the selector state. On
+hardware, how the training data is curated matters most. Trained on hit/miss
+labels alone, the model predicts hit/miss well but often picks the wrong
+victim (91.1\% right on the Celeron L2, 71.2\% in the Tiger Lake L3). Trained on
+victims measured by replaying each program and probing the set, it picks the
+right victim 99.94\% and 96.3\% of the time, with the same accuracy on sets it
+never saw.
+
+We also found that the Tiger Lake L3 uses set dueling to decide whether to
+store the lines the L2 evicts: 64 leader indexes per slice always store them,
+and every other set keeps or drops them depending on whether lines in the
+leader sets are reused or dead. We measured how this mode responds to
+traffic, and a learned predictor matches it nearly as well as the hardware
+repeats itself, but the exact rule remains open.
+
+\textbf{Next steps.}
+\begin{itemize}
+    \item \textbf{Realistic conditions:} inject noise into training, and
+    measure without root access (prefetchers on, clocks free, other processes
+    running), to see how much accuracy an unprivileged attacker could reach.
+    \item \textbf{Competing workloads:} measure how other programs' traffic,
+    which also moves the Tiger Lake's keep/drop mode, affects accuracy.
+    \item \textbf{Follower sets:} record measured victims in follower sets,
+    with the keep/drop predictor as an input to the replacement model.
+    \item \textbf{The whole hierarchy:} predict which level (L1, L2, L3 or
+    memory) serves each access of an arbitrary program, as we did for the
+    Celeron's L1 and L2.
+\end{itemize}

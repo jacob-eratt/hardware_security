@@ -1,0 +1,338 @@
+\section{Evaluation}
+\label{sec:evaluation}
+
+\subsection{Metrics}
+We report three measures. \textbf{Hit/miss accuracy} is the share of
+accesses whose outcome the model predicts correctly while running free from an
+empty set. \textbf{Right victim} is the share of evictions at which the model,
+given the true contents of the set so far, chooses the line the hardware
+evicted; after each decision the true victim is applied, so one mistake does
+not affect later decisions. \textbf{Exact streams} is the share of streams in
+which the model is right at every access. Hit/miss accuracy is what an attacker
+observes, but it is a weak test of the policy: most accesses hit or miss the
+same way under any reasonable policy, so even LRU scores above 92\% on our
+hardware data. Right victim measures the policy itself. Every test set below
+was scored once, after the model was chosen on separate validation data.
+
+\subsection{Simulated Caches}
+\label{sec:simresults}
+
+Our first plain GRU learned tree-PLRU with 99.988--100\% test accuracy for 4-,
+8- and 16-way sets when every access in the history was a hit. On histories
+with misses its accuracy fell to 73.6\% for tree-PLRU and 96.1\% for DRRIP,
+because the network had to track which line moved into which way. The
+residency tracker of Section~\ref{sec:model} removes this burden.
+Table~\ref{tab:sim} shows the final model trained on hit/miss labels only
+(Attempt~1), for streams of 32--96 accesses with many misses.
+
+\begin{table}[htbp]
+\centering
+\caption{Final Model on Simulated 16-Way Caches, Trained on Hit/Miss Only}
+\label{tab:sim}
+\footnotesize
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Policy} & \multicolumn{3}{c|}{\textbf{Exact streams at stream length}} \\
+\cline{2-4}
+ & \textbf{1$\times$} & \textbf{2$\times$} & \textbf{4$\times$} \\
+\hline
+LRU        & $\approx$100\% & 99.9\% & 99.7\% \\
+FIFO       & 100\%   & 100\%  & 100\% \\
+tree-PLRU  & 99.8\%  & 99.3\% & 98.2\% \\
+bit-PLRU   & 99.95\% & 99.5\% & 97.3\% \\
+SRRIP      & 99.2\%  & 92.1\% & 60.1\% \\
+\hline
+\end{tabular}
+\end{table}
+
+The model learns every fixed policy almost exactly at the training length,
+including the per-access hit/miss of SRRIP (100.0\%). All but SRRIP also hold
+at two and four times the training length. SRRIP's ages make it the hardest:
+the model learns a rule that is exact on short streams but drifts on long ones.
+
+\textbf{Adaptive DRRIP.} We then trained the model on a simulated DRRIP cache
+whose follower sets switch between SRRIP and BRRIP about seven times per
+stream, using victims measured by the replay-and-probe method of
+Attempt~2. Tested once on a set used in training and on a set never used, it
+chose the right victim 99.3\% of the time on both, 97.9--98.0\% in the first
+15 accesses after a mode switch, and predicted hit/miss running free with
+96.2--96.3\% accuracy. This worked only when the model was given the
+set-dueling selector value as an input: without it, the same model stopped at
+73.9\%, because a follower set's own traffic does not reveal which mode it is
+in. This prepared us for the main difficulty of the Tiger Lake L3: the adaptive
+state is global and must be estimated from traffic in other sets.
+
+\subsection{Celeron N3450}
+\label{sec:celeron}
+
+\textbf{L1.} The 6-way L1 was learned exactly: 100.00\% hit/miss accuracy on
+the test set, with 15,998 of 16,000 test streams right at every access.
+
+\textbf{L2, Attempt~1 (hit/miss only).} The model reached 96.3\% hit/miss
+accuracy on the test set (set 32) and 96.6\% on set 517, which was never used
+in training. Its right-victim accuracy was 91.1\% and 91.8\%. Combined with the
+L1 model, it labeled each access L1, L2 or memory with 99.28\% accuracy
+(LRU at both levels: 95.1\%). Errors grew with the number of evictions in a
+stream, and 80\% of them were on accesses the hardware repeats exactly, so
+measurement noise could explain at most a fifth of them.
+
+\textbf{L2, Attempt~2 (measured victims).} We recorded 2.2 million measured
+victims in 6,389 certified streams. Table~\ref{tab:victims} shows the result
+next to the Tiger Lake. On the test sets, the right victim rose to 99.94\% (set
+32) and 99.89\% (set 517), and hit/miss accuracy to 99.87\% and 99.84\%.
+LRU picks the right victim only 48\% of the time and bit-PLRU 63\%. The
+Celeron L2 looks LRU-like if one checks hit/miss only (LRU predicts 92\% of
+accesses), but it is not LRU.
+
+\textbf{Comparison with nanoBench.} We also ran nanoBench's policy analysis on
+the Celeron. By default, no candidate policy fits: nanoBench resets the cache
+with \texttt{WBINVD}, and its simulator assumes this also resets the ages,
+which the Celeron does not do. With our own reset sequence as nanoBench's
+initialization, exactly one of more than 300 candidates fits,
+\texttt{QLRU\_H00\_M0\_R1\_U3}, and it predicts every measured victim on our
+validation data. The learned model matches it on 99.95\% of victims. We used
+this rule only to check our data, never for training. When the policy is a
+deterministic member of a known family and the right reset is known, fitting a
+rule is exact and cheaper; the learned model reaches nearly the same accuracy
+without either assumption.
+
+\textbf{Other findings.} The L2 does not see L1 hits, is not inclusive of the
+L1, and does not receive the L1's evictions. All 1,024 L2 sets behave alike, and
+neither traffic in other sets nor extra misses changed the policy, so we found
+no set dueling in the Celeron L2. About 1.2--1.6\% of L2 outcomes differ
+between identical runs.
+
+\begin{table}[htbp]
+\centering
+\caption{Right Victim and Hit/Miss Accuracy Before and After Victim Training}
+\label{tab:victims}
+\footnotesize
+\begin{tabular}{|l|c|c|}
+\hline
+ & \textbf{Celeron L2} & \textbf{Tiger Lake L3} \\
+ & \textbf{(16 ways)} & \textbf{(leader sets)} \\
+\hline
+Victims graded & 155,848 & 14,155 \\
+\hline
+\multicolumn{3}{|l|}{\textit{Right victim, given the true contents}} \\
+\hline
+Random & 6.3\% & 8.3\% \\
+LRU & 48.0\% & 52.6\% \\
+Attempt 1 (hit/miss only) & 91.1\% & 71.2\% \\
+\textbf{Attempt 2 (measured victims)} & \textbf{99.94\%} & \textbf{96.3\%} \\
+\quad on an unseen set & \textbf{99.89\%} & \textbf{96.4\%} \\
+\quad top-2 choices & 99.99\% & 99.7\% \\
+\hline
+\multicolumn{3}{|l|}{\textit{Hit/miss per access, running free}} \\
+\hline
+Attempt 1 & 96.3\% & 97.5\% \\
+\textbf{Attempt 2} & \textbf{99.87\%} & \textbf{99.81\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Tiger Lake L3 Leader Sets}
+\label{sec:tlresults}
+
+\textbf{Attempt~1 (hit/miss only).} Trained on hit/miss labels from long
+programs in leader sets, the model reached 97.5\% hit/miss accuracy but chose
+the right victim only 71.2\% of the time (Table~\ref{tab:victims}). Two
+effects explain the gap. First, many accesses do not depend on the policy at
+all: a line's first access always misses, and a line reused within a few steps
+practically always hits. On our hardest test programs only half the accesses
+are decided by the policy. Second, a wrong eviction is often invisible. If the
+hardware evicts \texttt{A} and the model evicts \texttt{B}, both still agree on
+every access to the other lines; the mistake shows only when \texttt{A} or
+\texttt{B} is accessed again, and by then later evictions may have hidden it.
+Hit/miss labels therefore leave many policies that fit the training data
+equally well. More epochs and a model three times larger did not help.
+
+\textbf{Attempt~2 (measured victims).} We recorded 382,120 measured victims in
+15,214 programs in two leader sets (sets 5 and 20), with pools of 13--24 lines
+and uniform, looping and hot/cold access patterns. Test programs were recorded
+in set 5 and in set 41, which was never used in training. The model chose the
+right victim 96.3\% of the time in set 5 and 96.4\% in set 41, and its hit/miss
+accuracy on the same programs rose from 97.4\% to 99.8\%. The equal scores
+show that the model learned a rule for leader sets, not the two sets it was
+trained on. The best hand-written rule we derived from our own measurements
+picks only 63\% of these victims, and LRU 53\%.
+
+Accuracy rose with the amount of victim data, not with training time
+(Table~\ref{tab:datasize}). Each stage started from the previous one.
+
+\begin{table}[htbp]
+\centering
+\caption{Tiger Lake Right-Victim Accuracy (Validation) by Training Data}
+\label{tab:datasize}
+\footnotesize
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Training victims} & \textbf{Right victim} & \textbf{Hit/miss} \\
+\hline
+none (Attempt 1 model) & 72.4\% & -- \\
+36k (3 recording chunks) & 76.3\% & 97.7\% \\
+152k (12 chunks) & 82.6\% & 98.3\% \\
+382k (30 chunks) & 94.8\% & 99.6\% \\
+382k, 15 more epochs & \textbf{96.3\%} & \textbf{99.7\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+\textbf{Remaining errors.} The model is right on 99.6\% of the first 10
+evictions of a program, 96\% of evictions 10--30, and 92\% of evictions
+30--100; on the Celeron all of these are above 99.7\%. The Tiger Lake is also
+far less repeatable than the Celeron: only 72 of 268 long test programs had
+every label repeat in at least 4 of 5 runs, against 448 of 450 on the Celeron.
+In identical runs, the hardware occasionally makes a different eviction, and
+the runs then hold different lines from that point on. Part of the remaining
+error is therefore likely a random component in the policy or state that our
+reset does not clear. On the long programs, we estimate that no predictor
+running free could exceed about 98.8\% hit/miss accuracy.
+
+\subsection{Set Dueling of Dead Lines in the Tiger Lake L3}
+\label{sec:setdueling}
+
+In our first Tiger Lake measurements, a line pushed out of the L2 was often
+missing from the L3 even though nothing else had been loaded into its L3 set.
+After fixing the clock and set-index problems of
+Section~\ref{sec:approach}, the effect remained: at times about 90\% of such
+lines were not stored. We traced it to a set-dueling mechanism
+(Figure~\ref{fig:dueling}).
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[>=stealth, thick,
+    box/.style={draw, rounded corners, align=center, font=\footnotesize,
+                minimum height=1.0cm}]
+  \node[box, fill=gray!15, text width=2.6cm] (lead) {\textbf{64 leader indexes}\\
+        per slice: always store L2 victims};
+  \node[box, right=1.6cm of lead, text width=2.0cm] (ctr) {\textbf{Global\\counter}};
+  \node[box, right=1.0cm of ctr, fill=orange!20, text width=2.6cm] (fol)
+        {\textbf{All other sets}\\keep \emph{or} drop L2 victims};
+  \draw[->] ([yshift=2.5mm]lead.east) -- node[above, font=\scriptsize]
+        {reused line} node[below, font=\scriptsize] {$\approx$\,+80} ([yshift=2.5mm]ctr.west);
+  \draw[->] ([yshift=-2.5mm]lead.east) -- node[below, font=\scriptsize, yshift=-1mm]
+        {dead line $-1$} ([yshift=-2.5mm]ctr.west);
+  \draw[->] (ctr) -- node[above, font=\scriptsize] {mode} (fol);
+  \node[font=\scriptsize, align=center, below=0.25cm of ctr]
+        {other traffic ages it\\toward the threshold};
+\end{tikzpicture}}
+\caption{Set dueling of dead lines in the Tiger Lake L3. Lines kept in the
+leader sets act as a sample. If they are reused, the follower sets store lines
+the L2 evicts; if they are dead (never reused), the follower sets drop most of
+them. Weights are approximate measurements.}
+\label{fig:dueling}
+\end{figure}
+
+\textbf{Leader sets.} We swept all 4,096 set indexes of a slice, in random
+order, with two processes over seven rounds. Exactly 64 indexes stored every
+line in all 896 trials: those whose index bits 5--9 equal bits 0--4 and whose
+bit~1 is 0. The same 64 indexes are leaders in all four slices. Fewer than one
+such set would be expected by chance.
+
+\textbf{Follower sets switch together.} All other sets dropped about a third of
+the lines on average, but not at random: drops came in blocks of time, and all
+follower sets switched together between a \emph{keep} mode (0.3\% of lines
+dropped) and a \emph{drop} mode (about 92\% dropped). Usual set dueling has a
+second leader group fixed to the other behavior; we found no set that always
+drops.
+
+\textbf{What drives the mode.} The mode depends on what happens to lines
+stored in the leader sets (Table~\ref{tab:duel}). When the leader sets fill
+with lines that are never used again, the follower sets start dropping. When
+the lines kept in the leader sets are reused, the follower sets keep. It does
+not matter whether a line was loaded or stored, or by which instruction.
+
+\begin{table}[htbp]
+\centering
+\caption{Follower-Set Drop Rate by Traffic in the Leader Sets}
+\label{tab:duel}
+\footnotesize
+\begin{tabular}{|p{4.6cm}|c|}
+\hline
+\textbf{Traffic in one program} & \textbf{Dropped} \\
+\hline
+Follower sets only & 0--13\% \\
++ 1 burst of new leader lines per 32 trials & 66\% \\
++ 4 bursts of new leader lines & 90\% \\
++ 16 or 64 bursts of new leader lines & 93--94\% \\
++ 4 bursts of the \emph{same} leader lines, reused & \textbf{1--9\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+\textbf{The counter.} Measured directly, about 1,000 dead lines in the leader
+sets flip the mode from keep to drop, and about 10--14 reused leader lines,
+counted when they are evicted from the L2 again, flip it back. One reused line
+therefore weighs roughly as much as 80 dead ones. Other traffic in the cache
+ages the counter toward its threshold without crossing it, and with no traffic
+of our own the mode follows whatever else on the machine touches the leader
+sets. Earlier measurements under different conditions gave a keep-to-drop
+threshold of only about 210--340 dead lines, so the counter's exact size and weights
+depend on conditions we did not control.
+
+\textbf{What drop mode does.} In drop mode, a follower set drops about 90\% of
+dead lines (lines loaded once) and 45--65\% of lines that had an L2 hit. Lines
+that were hits in the L3 are always kept. A dropped line is simply not stored:
+it does not take a way at low priority, and the other lines in the set are
+unaffected. A line that finds an empty way is always stored, so only full sets
+drop. The decision is made in the L3, not the core: performance counters show
+that the L2 sends the same number of evicted lines to the L3 in both modes.
+This matches Intel's description of ``dead line'' allocation, but we found no
+documentation of the set-dueling mechanism that controls it.
+
+\textbf{Predicting the mode.} We trained a separate small GRU to predict, at
+each L2 eviction in a follower set, whether the L3 keeps or drops the line,
+from the program's traffic in the leader sets. It does not use measured
+outcomes. Table~\ref{tab:keepdrop} compares it with the best hand-fitted
+counter.
+
+\begin{table}[htbp]
+\centering
+\caption{Keep/Drop Prediction for Lines Evicted From the L2}
+\label{tab:keepdrop}
+\footnotesize
+\begin{tabular}{|l|c|c|}
+\hline
+\textbf{Predictor} & \textbf{Probe-chain} & \textbf{Many-set} \\
+ & \textbf{test} & \textbf{test} \\
+\hline
+Always keep & -- & 89.6\% \\
+Hand-fitted counter & 94.6\% & 95.7\% \\
+\textbf{Learned GRU} & \textbf{96.6\%} & \textbf{97.1\%} \\
+\hline
+Two identical hardware runs agree & \multicolumn{2}{c|}{$\approx$97\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+The learned predictor is close to the limit set by the hardware itself:
+identical runs agree on only about 97\% of keep/drop decisions. This limit
+held after a full hardware cache flush (\texttt{WBINVD}) before every run and
+after a longer warm-up, so it is not left-over cache contents; it is state that
+the flush does not reset, or randomness in the decision.
+
+\textbf{Follower sets running free.} Errors in the mode compound. When the
+model wrongly drops a line, it predicts misses on every later access to that
+line while the hardware keeps hitting it. On programs that access many leader
+and follower sets at once, our best combined model reached 91.1\% hit/miss
+accuracy in follower sets and 97.7\% in leader sets (93.1\% overall), against
+86.0\% for our best hand-written in-set rule with every line kept. Under heavy drop pressure, follower-set
+accuracy falls to about 85\%. Because we could not pin down the set-dueling
+rule precisely enough to label follower-set victims reliably, all of our
+Tiger Lake victim results use leader sets.
+
+\subsection{Tiger Lake L2}
+\label{sec:tll2}
+
+We identified the Tiger Lake L2 policy with nanoBench, after patching its
+kernel module for our Linux 7.0 kernel. Of more than 300 candidate policies,
+\texttt{QLRU\_H00\_M1\_R0\_U1} matched 199 of 200 random sequences: new lines
+enter at age 1, a hit sets age 0, the others age until one reaches 3, and the
+leftmost age-3 line is evicted. This is the policy uops.info lists for the Ice
+Lake L2, and it follows the same rules as the best hand-written rule for the
+Tiger Lake L3 leader sets that we derived from our own measurements. In our L3
+experiments the 28 pushers evict each line from the L2 right after its access,
+so the L2 does not affect the L3 results. We did not separately model the
+Tiger Lake L1.

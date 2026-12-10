@@ -1,0 +1,37 @@
+% Final report: main file. If you build in another template (e.g. Overleaf),
+% copy the packages below into its preamble. \appendices (7.appendix.tex)
+% is an IEEEtran command; in other classes use \appendix instead.
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{url}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+
+\begin{document}
+
+\title{Eviction Notice: Reverse Engineering Cache Replacement Behavior}
+
+\author{\IEEEauthorblockN{Jacob Erattuparambil, Henry Tudor, Dhwanit Kumawat}
+\IEEEauthorblockA{Chandra Department of Electrical and Computer Engineering\\
+The University of Texas at Austin\\
+ECE 382N -- Hardware Security, Course Project}}
+
+\maketitle
+
+\input{0.abstract}
+\input{1.introduction}
+\input{2.background}
+\input{3.approach}
+\input{4.evaluation}
+\input{5.discussion}
+\input{6.conclusion}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\input{7.appendix}
+
+\end{document}

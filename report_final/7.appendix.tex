@@ -1,0 +1,116 @@
+\appendices
+
+\section{Training Details}
+\label{app:training}
+
+All models were trained on CPUs (a laptop and the Tiger Lake machine itself);
+no GPU was used. Validation data was split off by a hash of the stream or
+program identifier, so no program appears in more than one split, and test
+sets were recorded separately with different seeds, including one cache set
+per machine that was never used in training.
+
+\begin{table}[htbp]
+\centering
+\caption{Final Models}
+\label{tab:hyper}
+\footnotesize
+\begin{tabular}{|p{2.3cm}|p{2.5cm}|p{2.5cm}|}
+\hline
+ & \textbf{Celeron L2} & \textbf{Tiger Lake L3} \\
+\hline
+Parameters & 30.6k & 86.6k \\
+Way / global state & 32 / 32 & 64 / 64 \\
+Training victims & 2.2M (6,389 streams) & 382k (15,214 programs) \\
+Training sets & 32 & 5 and 20 \\
+Test sets & 32 and 517 & 5 and 41 \\
+Training stages & 3, on growing data & 5, on growing data \\
+Final stage & continued on the full measured set & 15 epochs, learning rate $3\times10^{-4}$, $\sim$2 min/epoch \\
+\hline
+\end{tabular}
+\end{table}
+
+During hindsight training (Attempt~1), the model explores by adding Gumbel
+noise to its victim scores, fading from 1 to 0 over training; the loss is
+weighted by how consistently the hardware repeats each label. The keep/drop
+predictor of Section~\ref{sec:setdueling} is a separate GRU of about 30k
+parameters, trained for 20 epochs on 745k keep/drop labels from two kinds of
+programs.
+
+\section{Rules Compared on Measured Celeron Victims}
+\label{app:celeronrules}
+
+Table~\ref{tab:rules} scores fixed rules and the learned model on the same
+measured Celeron validation data (350 streams, 102,537 measured victims). The
+learned model was chosen on this data; its test results are in
+Table~\ref{tab:victims}.
+
+\begin{table}[htbp]
+\centering
+\caption{Fixed Rules Versus the Learned Model, Celeron L2}
+\label{tab:rules}
+\footnotesize
+\begin{tabular}{|p{3.9cm}|c|c|}
+\hline
+\textbf{Method} & \textbf{Right} & \textbf{Hit/} \\
+ & \textbf{victim} & \textbf{miss} \\
+\hline
+nanoBench with our reset: \texttt{QLRU\_H00\_M0\_R1\_U3} & 100\% & 100\% \\
+Learned model (Attempt 2) & 99.95\% & 99.91\% \\
+Same rule, nanoBench's default start state & 96.5\% & 97.6\% \\
+nanoBench without our reset, best guess & 59.7\% & 91.6\% \\
+Ice Lake L2 rule, \texttt{QLRU\_H00\_M1\_R0\_U1} & 55.8\% & 89.4\% \\
+bit-PLRU & 62.5\% & 92.3\% \\
+LRU & 48.1\% & 92.2\% \\
+\hline
+\end{tabular}
+\end{table}
+
+Every rule except the exact one predicts hit/miss with roughly 90\% accuracy
+while picking the wrong victim in up to half of the evictions, which
+illustrates why hit/miss accuracy alone cannot identify a policy.
+
+\section{Resetting the Tiger Lake Between Runs}
+\label{app:reset}
+
+To find out whether the 3\% disagreement between identical Tiger Lake runs
+came from an incomplete reset, we repeated the same 300 keep/drop programs
+under several reset methods (Table~\ref{tab:reset}). A longer warm-up before
+the program removed a bias in which the second run kept more lines than the
+first, but neither a user-space sweep of the whole L3 nor a hardware flush with
+\texttt{WBINVD} raised agreement further. A user-space sweep must also be
+done carefully: a plain stream of new lines itself switches the cache into drop
+mode, after which follower sets keep their old contents.
+
+\begin{table}[htbp]
+\centering
+\caption{Agreement Between Two Identical Runs Under Different Resets}
+\label{tab:reset}
+\footnotesize
+\begin{tabular}{|p{4.4cm}|c|}
+\hline
+\textbf{Reset before each run} & \textbf{Keep/drop agree} \\
+\hline
+Flush own lines, 150-step warm-up & 95.1\% \\
+Flush own lines, 600-step warm-up & 97.2\% \\
+Sweep and refill the L3, 600-step warm-up & 97.2\% \\
+\texttt{WBINVD}, refill, 150-step warm-up & 96.8\% \\
+\texttt{WBINVD}, refill, 600-step warm-up & 96.9\% \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Hand-Written Tiger Lake L3 Rules}
+\label{app:handrules}
+
+To check the quality of our data, we wrote rules for the replacement inside
+one Tiger Lake L3 set and fitted them to our measurements. They were never
+used to train or select a model. The best of them, which we call \emph{tl2},
+gives each line a 2-bit age, inserts new lines at age 1, sets a line's age to 0
+on a hit, ages the other lines after each access until one has age 3, and
+evicts the leftmost age-3 line. It is the same policy that nanoBench found for
+the Tiger Lake L2 (Section~\ref{sec:tll2}). On long hit/miss test programs in
+leader sets it scores 97.07\% against the learned model's 97.45\%, and it
+picks only 63\% of measured victims (Table~\ref{tab:victims}). A second rule
+fitted to short eviction traces explained those traces exactly but failed on
+long programs; no single rule we tried fit both, which is part of why we relied
+on the learned model.
