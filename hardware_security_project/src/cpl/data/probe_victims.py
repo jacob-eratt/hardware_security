@@ -302,6 +302,9 @@ def build_parser(description: str = __doc__, config_required: bool = True) -> ar
                     help="re-probe an eviction whose replay was not clean up to this many times, then drop the stream")
     ap.add_argument("--base-measurements", type=int, default=2,
                     help="measure each stream this many times before probing; drop streams whose tiers differ")
+    ap.add_argument("--truncate-min", type=int, default=0,
+                    help="instead of dropping a stream with an unrepeatable label or a failed replay, keep it up "
+                         "to that point if at least this many accesses remain (0 = drop, the Celeron rule)")
     ap.add_argument("--recheck", default=None,
                     help="no probing: re-measure the full streams of an existing probe dataset DIR "
                          "--base-measurements times and write DIR/recheck.parquet (per stream: tiers reproduced?)")
@@ -350,11 +353,22 @@ def run(a, engine, W: int, R: int, out: Path, t0: float) -> dict:
     again = [engine.measure(full, f"base{m}") for m in range(1, a.base_measurements)]
     engine_s = time.perf_counter() - te
     streams, dropped, unrepro = [], 0, 0
+    trunc = getattr(a, "truncate_min", 0)                           # 0: Celeron rule, drop whole streams
     for i, (s, r) in enumerate(zip(full, rows)):
         tiers = [tier_of(tok, R) for tok in r[: len(s)]]
-        if min(x[1] for x in tiers) < 0.75:
+        if trunc:
+            # keep the stream up to its first label that is not repeatable or that another
+            # measurement contradicts (hardware whose repeats drift apart late in a stream)
+            bad = [j for j, t in enumerate(tiers) if t[1] < 0.75]
+            bad += [j for rows2 in again for j, (x, t) in enumerate(zip(rows2[i][: len(s)], tiers))
+                    if tier_of(x, R)[0] != t[0]]
+            cut = min(bad) if bad else len(s)
+            if cut < trunc:
+                dropped += 1; continue
+            s, tiers, r = s[:cut], tiers[:cut], r[:cut]; full[i] = s
+        elif min(x[1] for x in tiers) < 0.75:
             dropped += 1; continue                                  # a label the hardware did not repeat
-        if any(tier_of(x, R)[0] != t[0] for rows2 in again for x, t in zip(rows2[i][: len(s)], tiers)):
+        elif any(tier_of(x, R)[0] != t[0] for rows2 in again for x, t in zip(rows2[i][: len(s)], tiers)):
             unrepro += 1; continue                                  # a separate measurement disagrees
         streams.append(Stream(i, pools[i], s, tiers, W, pools[i] in a.validate_pools,
                               raw=r[: len(s)], family=fams[i], retries=a.retries))
@@ -386,11 +400,18 @@ def run(a, engine, W: int, R: int, out: Path, t0: float) -> dict:
             log.info("round %d: %d probes this round, %d/%d streams finished, engine %.0fs",
                      rounds, len(req), done, len(streams), engine_s)
 
+    if trunc:                                                       # keep the settled prefix of failed streams
+        for s in streams:
+            if s.status not in ("done", "active") and s.p >= 1 and s.idx[s.p - 1] + 1 >= trunc:
+                p = s.p; tau = s.idx[p - 1]
+                s.full, s.tiers = s.full[:tau + 1], s.tiers[:tau + 1]
+                s.a, s.lab, s.way, s.method = s.a[:p], s.lab[:p], s.way[:p], s.method[:p]
+                s.status = "done_truncated"
     tot = {k: sum(s.checks[k] for s in streams) for k in streams[0].checks}
     status = {}
     for s in streams:
         status[s.status] = status.get(s.status, 0) + 1
-    ok = [s for s in streams if s.status == "done"]
+    ok = [s for s in streams if s.status in ("done", "done_truncated")]
     ev = [(s.pool, m) for s in ok for m in s.method if m]
     by_pool = {}
     for k in a.pools:
@@ -426,6 +447,7 @@ def run(a, engine, W: int, R: int, out: Path, t0: float) -> dict:
             "validate_pools": a.validate_pools, "streams": len(full), "dropped_base": dropped,
             "base_measurements": a.base_measurements, "dropped_base_unreproducible": unrepro,
             "retries": a.retries, "accept_rule": "probes taken only from clean replays",
+            "truncate_min": trunc,
             "status": status, "rounds": rounds, "evictions_by_pool": by_pool, "checks": tot,
             "base_accesses": sum(map(len, full)), "probe_accesses": probe_acc, "engine_seconds": round(engine_s, 1),
             "seconds": round(time.perf_counter() - t0, 1), **engine.meta()}
