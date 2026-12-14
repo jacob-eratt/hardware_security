@@ -1,4 +1,4 @@
-"""Multi-set cache simulators (architecture_spec.md §6: DRRIP with set dueling, multi-set).
+"""Multi-set cache simulators (docs/notes/architecture_spec.md §6: DRRIP with set dueling, multi-set).
 
 ``MultiSetCache`` holds S independent sets that all run the same single-set policy
 from ``cpl.policies`` (LRU, tree-PLRU, SRRIP, ...). Sets share no state, so each set

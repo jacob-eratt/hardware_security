@@ -133,6 +133,18 @@ Every source this project uses or has cited, with what we use it for. Add new on
 - *RL-based Cache Replacement: A Modern Interpretation of Belady.* [ResearchGate](https://www.researchgate.net/publication/376822366_RL-based_Cache_Replacement_A_Modern_Interpretation_of_Belady)
 - *Machine Learning-Based Cache Replacement Policies: A Survey.* [ResearchGate](https://www.researchgate.net/publication/354220466_Machine_Learning-Based_Cache_Replacement_Policies_A_Survey)
 
+## Co-running workloads and cache interference (fingerprinting, anomaly detection; searched 2026-12-06)
+
+Related to the idea of grading how different co-running workloads change the model's accuracy. Found by web search; papers not yet read in full.
+
+- Shusterman et al., "Robust Website Fingerprinting Through the Cache Occupancy Channel", USENIX Security 2019 ([USENIX](https://www.usenix.org/conference/usenixsecurity19/presentation/shusterman), [arXiv:1811.07153](https://arxiv.org/abs/1811.07153v2)): whole-LLC occupancy traces classified with CNN/LSTM to identify the website a victim loads.
+- Shusterman et al., "Prime+Probe 1, JavaScript 0: Overcoming Browser-based Side-Channel Defenses" ([arXiv:2103.04952](https://arxiv.org/pdf/2103.04952)): website fingerprinting with Prime+Probe in browsers.
+- Gulmezoglu, Eisenbarth, Sunar, "Cache-Based Application Detection in the Cloud Using Machine Learning" ([IACR ePrint 2017/245](https://eprint.iacr.org/2017/245)): identifies which of 40 Phoronix benchmarks a co-located process runs from cache measurements (reported up to 98% L1, 78% LLC).
+- "Undermining User Privacy on Mobile Devices Using AI" ([arXiv:1811.11218](https://arxiv.org/pdf/1811.11218v2.pdf)): Prime+Probe cache-set traces plus SVM/autoencoder/CNN to infer running apps.
+- Zhang, Juels, Oprea, Reiter, "HomeAlone" ([IEEE S&P 2011](https://www.ieee-security.org/TC/SP2011/PAPERS/2011/paper020.pdf)): uses L2 usage patterns to detect a co-resident VM (defensive).
+- CloudShield, "Real-time Anomaly Detection in the Cloud" ([arXiv:2108.08977](https://ar5iv.labs.arxiv.org/html/2108.08977)): a pretrained model's prediction/reconstruction error distributions separate benign workloads from attacks.
+- US patent 11188643 / application 2019/0130101 ([patent](https://patents.google.com/patent/US11188643)): LSTM/GRU predicts performance-counter values; the prediction-error vector flags side-channel attacks.
+
 ## Seen during research, title or use not yet confirmed
 
 These were opened during earlier searches; they should be checked before anyone cites them.

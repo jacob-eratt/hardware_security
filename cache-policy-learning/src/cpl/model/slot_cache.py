@@ -1,6 +1,6 @@
 """Structured cache model: explicit residency + a learned replacement unit.
 
-See architecture_spec.md. Three units, run once per access:
+See docs/notes/architecture_spec.md. Three units, run once per access:
   1. set decoder  -- address -> set. Single-set data: every access is set 0
                      (``sets`` may be passed per access for multi-set data).
   2. residency    -- which line sits in each way of each set. Pure bookkeeping:

@@ -1,4 +1,4 @@
-"""Simulated MULTI-SET stream dataset with full ground truth (architecture_spec.md §6, §8.1).
+"""Simulated MULTI-SET stream dataset with full ground truth (docs/notes/architecture_spec.md §6, §8.1).
 
 The multi-set counterpart of ``cpl.data.sim_stream_dataset``. Each stream touches k
 sets (k uniform in [sets_min, sets_max]), sampled uniformly without replacement from

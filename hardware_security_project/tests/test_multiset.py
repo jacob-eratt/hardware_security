@@ -1,4 +1,4 @@
-"""Multi-set simulators and the multi-set stream generator (architecture_spec.md §6).
+"""Multi-set simulators and the multi-set stream generator (docs/notes/architecture_spec.md §6).
 
   1. leader sets: complement select gives exactly n_leaders of each kind, one of each
      per constituency, disjoint.

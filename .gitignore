@@ -4,3 +4,8 @@ __pycache__/
 .pytest_cache/
 # engine scratch files written next to datasets
 **/_tmp/
+# Claude Code local settings
+.claude/settings.local.json
+# Datasets are written here by the measurement/generation scripts and are not committed
+# (see docs/notes/RESULTS_2026-11-28.md); the few already in git stay tracked.
+hardware_security_project/data/processed/*

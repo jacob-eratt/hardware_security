@@ -64,7 +64,7 @@ A second engine for the i7-1185G7 L3 (12-way, 4 slices × 4096 sets, non-inclusi
 root-owned copy, `/usr/local/bin/l3probe`, through one passwordless sudo rule (installed by
 `install_root.sh` in `~/l3_checks`): it reads physical addresses, turns the prefetchers off and takes
 SCHED_FIFO, then drops root. Python driver: `src/cpl/data/l3_engine.py`; experiments:
-`experiments/tl_*.py`; results: `RESULTS_2026-12-04.md`.
+`experiments/tl_*.py`; results: `docs/notes/RESULTS_2026-12-04.md`.
 
 - After a reboot: `sudo modprobe msr`.
 - **Fix the clocks before timing** (`sudo bash fix_clocks.sh on`, until reboot; `off` restores). With
