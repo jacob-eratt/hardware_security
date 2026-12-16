@@ -15,7 +15,7 @@ i7-1185G7 L3, measured with the root engine (``measure/l3probe.c``, ``cpl.data.l
 ``--sets leader`` uses the 64 leader indexes, which always keep L2 victims, so the labels show the
 replacement inside the set only. ``--sets follower`` uses the other indexes, whose keep/drop mode
 follows the global counter; there the labels also depend on the mode (record the counter inputs
-with them; see docs/notes/RESULTS_2026-12-04.md).
+with them; see docs/lab_notebook/RESULTS_2026-12-04.md).
 
     # on the Tiger Lake (clocks pinned), in ~/l3_checks with PYTHONPATH=py:
     python -m cpl.data.tl_l3_stream_dataset record --n 20000 --out tl_l3_leader_raw

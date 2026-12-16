@@ -1,6 +1,6 @@
 """Simulator of the Tiger Lake (i7-1185G7) L2 + L3, as far as we understand it (2026-12-04).
 
-What is MEASURED (docs/notes/RESULTS_2026-12-04.md, section 2) is built in; what is NOT measured is a
+What is MEASURED (docs/lab_notebook/RESULTS_2026-12-04.md, section 2) is built in; what is NOT measured is a
 setting with a placeholder default, listed below. Change the defaults as measurements come in.
 
 Structure (one core; prefetchers off, as in our measurements):

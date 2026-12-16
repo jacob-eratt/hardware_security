@@ -1,6 +1,6 @@
 # Celeron hardware experiments (2026-11-27/28)
 
-One-off experiments behind `docs/notes/RESULTS_2026-11-28.md`. Python drivers run as root on the
+One-off experiments behind `docs/lab_notebook/RESULTS_2026-11-28.md`. Python drivers run as root on the
 Celeron (via the hwvenv python) and call `../cacheprobe`; paths inside point at the
 Celeron worktree `~/hw_two_level`. C probes build with `gcc -O2 -march=native`.
 
@@ -21,7 +21,7 @@ Celeron worktree `~/hw_two_level`. C probes build with `gcc -O2 -march=native`.
 
 Run on the Tiger Lake (i7-1185G7) from `~/l3_checks` with `PYTHONPATH=py` (a copy of
 `cpl/data/l3_engine.py`); the engine is the root-owned `/usr/local/bin/l3probe` (see
-`docs/notes/RESULTS_2026-12-04.md`). Results in that file.
+`docs/lab_notebook/RESULTS_2026-12-04.md`). Results in that file.
 
 | File | What it tests |
 |---|---|

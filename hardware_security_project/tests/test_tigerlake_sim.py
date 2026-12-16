@@ -1,5 +1,5 @@
 """cpl.policies.tigerlake: the simulator reproduces the measured Tiger Lake L3 facts
-(docs/notes/RESULTS_2026-12-04.md, section 2)."""
+(docs/lab_notebook/RESULTS_2026-12-04.md, section 2)."""
 from __future__ import annotations
 
 import numpy as np

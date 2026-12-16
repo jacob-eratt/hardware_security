@@ -1,7 +1,7 @@
 # Results summary
 
 Final numbers, as reported in the paper ("Eviction Notice: Reverse Engineering
-Cache Replacement Behavior"). The dated files in `notes/` hold the full record:
+Cache Replacement Behavior"). The dated files in `lab_notebook/` hold the full record:
 methods, every run, and how each number was produced.
 
 ## Headline results (test sets, each graded once)
@@ -19,21 +19,22 @@ methods, every run, and how each number was produced.
   with it on 99.95% of validation victims.
 - **Simulated tree-PLRU (hit/miss labels only):** LRU baseline 93.9%, plain GRU 94.1%,
   tracker + GRU 98.5%, with recency and insertion ranks 100.0%.
+- **Simulated adaptive DRRIP (set dueling, 10-bit PSEL, BRRIP throttle 1/32):** right victim 99.3%
+  given the true state, on a trained set and on an unseen set; hit/miss 96.2% free-running. The model
+  needs the selector value as an input: without it, it cannot tell which mode a set is in (73.9%).
 - **Tiger Lake L3 set dueling:** 64 leader indexes per slice always keep lines
   evicted from the L2. All follower sets switch together between keep mode (0.3%
   dropped) and drop mode (about 92% dropped), driven by reuse of the lines in the
   leader sets.
 
-## Notes, in order (`notes/`)
+## Where each result comes from
 
-| File | Contents |
-|---|---|
-| `architecture_spec.md` | Model design: set decoder, residency tracker, GRU replacement unit |
-| `HANDOFF_2026-11-24.md` | Setup, reproduction, hardware access |
-| `RESULTS_2026-11-25.md` | Early Celeron hit/miss models; SRRIP, length generalisation, multi-set DRRIP in simulation |
-| `HANDOFF_2026-11-26.md` | Standing rules, state of the work, next steps |
-| `RESULTS_2026-11-28.md` | Measurement engine, Celeron datasets and hardware findings, two-level (L1 + L2) model |
-| `RESULTS_2026-11-29.md` | Final Celeron result (H3), comparison with nanoBench and fixed rules, results by length, probe datasets |
-| `RESULTS_2026-12-04.md` | Simulated DRRIP mode switching; first Tiger Lake L3 measurements |
-| `RESULTS_2026-12-05.md` | Tiger Lake set-index hash fix, follower sets, the mode counter |
-| `RESULTS_2026-12-06.md` | Tiger Lake leader-set measured victims; keep/drop model; reset test |
+| Result | Lab notebook entry | Run folder (`cache-policy-learning/runs/`) |
+|---|---|---|
+| Celeron L2, measured victims (99.94%) | `RESULTS_2026-11-29.md` | `hw_probe_H3_victims` |
+| Celeron L2, hit/miss labels (91.1%) | `RESULTS_2026-11-29.md` | `hw_celeron_mix_l2_c2` |
+| Celeron L2 vs nanoBench and fixed rules | `RESULTS_2026-11-29.md` | `compare_rules_*.json` |
+| Simulated LRU / FIFO / PLRU / bit-PLRU / SRRIP | `RESULTS_2026-11-25.md`, `design/architecture_spec.md` §9 | `sim_*_capC`, `sim_suite_capC.txt` |
+| Simulated adaptive DRRIP | `RESULTS_2026-12-04.md` | `sim_adapt_psel_cnt_ep16` |
+| Tiger Lake set dueling, keep/drop mode | `RESULTS_2026-12-04.md`, `RESULTS_2026-12-05.md` | — |
+| Tiger Lake leader sets, measured victims (96.3%) | `RESULTS_2026-12-06.md` | not in the repo (see `REPRODUCING.md`) |
