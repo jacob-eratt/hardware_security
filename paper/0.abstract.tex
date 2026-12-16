@@ -1,0 +1,20 @@
+\begin{abstract}
+Cache side-channel attacks such as Prime+Probe rely on knowing which line a
+cache evicts, yet the replacement policies of commercial processors are
+undocumented. Existing techniques infer these policies by matching
+measurements against a fixed set of candidate policies or by learning automata
+from carefully crafted queries. In this paper, we instead learn the
+replacement policy directly from measurements. We present a model that
+combines an exact record of each cache set's contents with a gated recurrent
+unit (GRU) that predicts the evicted line. We train it using only the timing
+of our own memory loads, without any view of the cache's internal state, so
+that the method is not tied to a particular processor. We validate the model on simulated LRU, FIFO, PLRU, SRRIP and DRRIP
+caches and apply it to the L2 cache of an Intel Celeron N3450 and the L3 cache
+of an Intel Tiger Lake i7-1185G7. We show that hit/miss timing measurements
+alone are insufficient: models trained on them predict most accesses correctly
+but frequently select the wrong victim. When trained on directly measured
+victims, the model predicts the correct victim for 99.94\% of evictions on the
+Celeron and 96.3\% in the leader sets of the Tiger Lake, including on cache
+sets unseen during training. We further characterize an undocumented set-dueling mechanism that
+determines whether the Tiger Lake L3 retains lines evicted from the L2.
+\end{abstract}

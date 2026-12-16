@@ -1,0 +1,18 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+A small learned model can reconstruct the replacement policy of a real cache
+when two conditions hold. The bookkeeping of which line sits in which way must
+be exact and kept outside the network, so the GRU learns only the policy; and
+the training data must contain the victims themselves, because hit/miss
+labels leave most of them undetermined. Adaptive caches add a third: state
+kept outside the set, such as a set-dueling counter, must be known or reset.
+With the first two, the model picks the right
+victim 99.94\% of the time on the Celeron L2, where it matches the policy we
+identified independently, and 96.3\% in the Tiger Lake L3 leader sets, with
+the same accuracy on sets it never saw. Timed loads alone were enough to
+reach these results, but only with reset, replay and full control of the
+machine, so the method is less black-box than we set out to build. We also
+found that the Tiger
+Lake L3 uses set dueling to decide whether to store the lines the L2 evicts,
+although its exact rule remains open.

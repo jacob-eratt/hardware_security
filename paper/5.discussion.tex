@@ -1,0 +1,23 @@
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\textbf{What the Celeron shows.} On a deterministic cache the method reaches
+the exact policy, so the remaining Tiger Lake gap points to the hardware rather
+than the model: identical runs disagree on some decisions, and part of the
+state is global and invisible from one set, as in simulated DRRIP without its
+counter. With the right reset, nanoBench also identified the Celeron policy,
+so there the model is a validation, not an improvement. It helps where rule
+fitting struggles: in the Tiger Lake leader sets it picks the right victim
+96.3\% of the time, against 63\% for the best rule we wrote
+(Appendix~\ref{app:handrules}).
+
+\textbf{Limits of the black-box approach.} Clean data required root access to turn
+off prefetchers, read physical addresses and pin the clocks; the L3 slice and
+index hashes before we could name a set; and the keep/drop mode before we
+could find stable sets. Each problem first appeared as an unexplained drop in
+model accuracy, but fixing it took ordinary reverse-engineering.
+
+\textbf{Limitations.} None of these controls is available to a real attacker.
+Our Tiger Lake victim results cover only the 64 leader indexes per slice,
+about 1.6\% of the L3, and our Tiger Lake test sets keep only the parts of each
+program that the hardware repeats.

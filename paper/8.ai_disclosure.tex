@@ -1,0 +1,16 @@
+\section*{AI Disclosure}
+We used Claude (Anthropic), primarily Claude Opus 5.5, as an AI assistant to
+help implement and run this work. It helped us write and debug the
+simulator, the measurement programs, the data pipeline and the training
+scripts. Running as an agent with SSH access to our machines, it also
+launched and monitored training, measurement and test runs. We reviewed and tested the code,
+checked every reported number against the recorded data, and are responsible
+for all content.
+
+The main ideas and the design of the work are our own. We chose the problem
+and its goal, to learn a cache's replacement policy with a GRU while treating
+the cache as a black box. We designed the architecture of the model, the
+three-part setup that separates an exact residency tracker from a learned
+replacement unit, and the replay-and-probe method for measuring victims, and
+we chose the target processors and the experiments that test each part of
+the design.

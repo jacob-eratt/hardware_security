@@ -1,0 +1,298 @@
+\section{Threat Model}
+\label{sec:threat}
+
+We do not attack a victim. We reverse-engineer the caches of two machines we
+control, as an analyst or attacker would before building eviction sets. We
+know each cache's geometry (sets, ways, line size) but not its replacement
+policy, and we can run our own code, choose the addresses it accesses, and
+time each access. Our original plan was to work with the access of an
+ordinary user. In practice, clean measurements required root access on both
+machines (Section~\ref{sec:environment}), so our results describe what can
+be learned with full control of the machine.
+
+We model one cache level at a time, for the accesses that reach that level:
+the L2 of the Celeron N3450, which is its last-level cache, and the L3 of the
+Tiger Lake i7-1185G7. We do not model writes, coherence traffic, other cores,
+or prefetchers, which we turn off.
+
+
+\section{Our Approach}
+\label{sec:approach}
+
+\subsection{Model Architecture}
+\label{sec:model}
+
+A plain GRU that reads the access sequence and outputs hit or miss must learn
+two things at once: which line sits in which way, and which way the policy
+evicts. The first is pure bookkeeping, yet it is what such a network gets
+wrong, because every miss moves a new line into the set. On simulated
+tree-PLRU, a plain GRU predicted hit/miss with 94.1\% accuracy, no more than
+a model that simply assumes the cache is LRU (93.9\%); it had not learned the
+actual policy (Section~\ref{sec:simresults}).
+Our model therefore keeps the bookkeeping exact and outside the network, and
+learns only the policy (Figure~\ref{fig:model}).
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+    >=stealth, thick,
+    box/.style={draw, rounded corners, minimum height=0.9cm, minimum width=1.6cm,
+                align=center, font=\footnotesize}]
+  \node[box] (load) {Load of\\line $x$};
+  \node[box, right=0.45cm of load] (dec) {Set\\decoder};
+  \node[box, right=0.45cm of dec, fill=gray!15, minimum width=2.0cm] (dummy) {Residency\\tracker};
+  \node[box, right=0.45cm of dummy, draw=orange!80!black] (hm) {Hit or\\miss};
+  \node[box, below=1.2cm of dummy, fill=orange!20, draw=orange!80!black,
+        minimum width=2.0cm] (gru) {GRU\\replacement unit};
+  \node[draw, dashed, rounded corners, align=left, font=\scriptsize,
+        left=0.5cm of gru] (feat) {Sent every access:\\
+        $\bullet$ which way hit\\
+        $\bullet$ which way was filled\\
+        $\bullet$ which ways are empty\\
+        $\bullet$ recency rank of each way\\
+        $\bullet$ insertion rank of each way};
+  \draw[->] (load) -- (dec);
+  \draw[->] (dec) -- (dummy);
+  \draw[->] (dummy) -- (hm);
+  \draw[->] ([xshift=-4mm]dummy.south) -- ([xshift=-4mm]gru.north);
+  \draw[->, orange!80!black] ([xshift=4mm]gru.north) --
+        node[right, font=\scriptsize] {victim} ([xshift=4mm]dummy.south);
+  \draw[->, dashed] (feat.east) -- (gru.west);
+\end{tikzpicture}}
+\caption{Model structure. The residency tracker is an exact record of which
+line sits in each way; an access hits if its line is in its set. At a miss in a
+full set, the learned GRU replacement unit chooses the victim way. Only the
+replacement unit is trained.}
+\label{fig:model}
+\end{figure}
+
+The model has three parts, run once per memory access:
+\begin{enumerate}
+    \item \textbf{Set decoder.} Maps a line address to its cache set: the plain
+    set-index bits for the Celeron L2, and the slice and index hashes we
+    measured for the Tiger Lake L3 (Section~\ref{sec:tlchallenges}).
+    \item \textbf{Residency tracker} (not learned), a ``dummy cache'' that
+    records which line occupies each way of each set. An access hits if and
+    only if its line is recorded in its set. On a miss, the line goes into the
+    lowest empty way if one exists, otherwise into the victim way chosen by the
+    replacement unit. For each way, the tracker also records how recently its
+    line was last accessed, relative to the other lines in the set
+    (\emph{recency rank}), and how long ago its line was inserted
+    (\emph{insertion rank}).
+    \item \textbf{Replacement unit} (learned). Each way has a small hidden
+    state, and the cache has one global hidden state. After every access, a GRU
+    cell shared by all ways updates each way's state from the features in
+    Figure~\ref{fig:model}; a second GRU cell updates the global state. At a
+    miss in a full set, a small network scores every way and the
+    highest-scoring way is the victim.
+\end{enumerate}
+
+Two further choices follow from what a policy needs. The recency and insertion
+ranks are exact bookkeeping, like the tracker, and every way sees the ranks of
+the whole set: rules such as tree-PLRU compare a way with its neighbors, which
+the network otherwise has to infer. And because the same weights serve every
+way and every set, the model learns one policy for the whole cache rather than
+one per set, which is what lets it generalize to sets it never saw. The final
+models are small: 30.6k parameters for the Celeron L2 and 86.6k for the Tiger
+Lake L3.
+
+\subsection{Target Processors}
+The Celeron N3450 has no L3, so its L2 is the last-level cache: 1~MiB, 16
+ways and 1,024 sets selected directly by address bits. The Tiger Lake
+i7-1185G7 L3 holds 12~MiB in four slices of 4,096 sets with 12 ways each; the
+slice is selected by a hash of the physical address. It is not inclusive of
+the L2: lines enter it mainly when the 20-way L2 evicts them.
+
+\subsection{A Controlled Measurement Environment}
+\label{sec:environment}
+
+Small sources of noise dominated our early measurements, so we controlled the
+machine as tightly as we could, which required full root access:
+\begin{itemize}
+    \item \textbf{Prefetchers off} through a model-specific register.
+    \item \textbf{One pinned core} with real-time scheduling.
+    \item \textbf{Huge pages} (2 MiB), so set-index bits are known, and
+    \textbf{physical addresses} from the page table, which the Tiger Lake L3
+    hashes need.
+    \item \textbf{Fixed clocks.} With default power settings the Tiger Lake core
+    ran between 0.4 and 4.8~GHz, which made slow L3 hits look like memory
+    accesses.
+    \item \textbf{A quiet machine.} Another process's memory traffic made the
+    Tiger Lake L3 look partly random.
+\end{itemize}
+
+Each access is a single load between two serializing timestamp reads and is
+classified by its latency. On the Celeron, L2 hits take 63--77 cycles and
+memory accesses more than 112. On the Tiger Lake, L3 hits take 92--112 cycles
+and an access slower than 160 counts as an L3 miss. To study the L3 alone,
+each timed access on the Tiger Lake is followed by 28 \emph{pusher} loads that
+map to the same L2 set but to different L3 sets; they push the target out of
+the L1 and L2 without touching its L3 set. Every program is run several times
+(on the Celeron, 64 times for hit/miss labels and 16 for victim probes; 4--5
+times on the Tiger Lake) with the set reset before each run, and the label is the majority result. On
+the Celeron, at least 75\% of runs agreed on over 99.99\% of labels.
+
+Two precautions keep runs comparable. First, the method does not require
+knowing the policy, only that every run starts from the same state, and this
+can be checked without the policy: replays that do not reproduce the program's
+recorded hit/miss labels are rejected (Appendix~\ref{app:measurement}). A flush
+empties a set's ways but not its replacement state, so before each run we fill
+the set with a fixed sequence of lines and access them again, in the style of
+CacheQuery's reset sequences~\cite{vila2020cachequery}. We chose this sequence
+without knowing the true policy, and it produced reproducible replays. State
+kept outside the set, such as a global counter, is not reset this way
+(Sections~\ref{sec:simresults} and~\ref{sec:setdueling}). Second, the
+measurement code is generated so that its own instructions and results never
+share the measured set. Appendix~\ref{app:measurement} gives the details.
+
+\subsection{Training Signal 1: Black-Box Hit/Miss Labels}
+\label{sec:curation1}
+
+Our baseline treats the cache as a black box. We run a program of loads, time
+each one, and label it a hit or a miss; nothing else about the cache is used.
+These labels are cheap to collect, they are exactly what an attacker observes,
+and the model's output is hit/miss, so in principle it can be trained on them
+alone. The difficulty is that hit/miss does not say which line was evicted
+(Figure~\ref{fig:curation1}). In Stream~1, the only miss between \texttt{E}
+and the second access to \texttt{A} is \texttt{E} itself, so \texttt{E} must
+have evicted \texttt{A}. In Stream~2, \texttt{A} hits, and the later miss on
+\texttt{D} could have been caused by \texttt{E} or by \texttt{F}: the victim of
+\texttt{E} cannot be determined.
+
+\newcommand{\cellrow}[2]{%
+  \foreach \lab/\out/\col [count=\i] in {#2} {
+    \node[draw, rounded corners=1pt, minimum width=0.55cm, minimum height=0.55cm,
+          fill=\col, font=\footnotesize] at (\i*0.68, #1) {\lab};
+    \node[font=\tiny] at (\i*0.68, #1-0.45) {\out};
+  }}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}
+  \node[anchor=east, font=\footnotesize\bfseries] at (0.3, 0) {Stream 1};
+  \cellrow{0}{A/miss/white, B/miss/white, C/miss/white, D/miss/white,
+              B/hit/gray!20, E/miss/orange!30, A/miss/orange!30}
+  \node[anchor=west, font=\footnotesize, align=left] at (6.4, 0)
+       {\textbf{Proven:} E evicted A};
+  \node[anchor=east, font=\footnotesize\bfseries] at (0.3, -1.3) {Stream 2};
+  \cellrow{-1.3}{A/miss/white, B/miss/white, C/miss/white, D/miss/white,
+                 B/hit/gray!20, E/miss/orange!30, A/hit/gray!20,
+                 F/miss/white, D/miss/orange!30}
+  \node[anchor=west, font=\footnotesize, align=left] at (6.4, -1.3)
+       {\textbf{Cannot prove} what\\E evicted};
+\end{tikzpicture}}
+\caption{What hit/miss labels prove in a 4-way set. Each access is
+timed over repeated runs and only accesses that reach the modeled level are kept. A
+victim is known only when no other miss could explain a later miss.}
+\label{fig:curation1}
+\end{figure}
+
+On our Celeron data, hit/miss labels prove the victim of only 4--18\% of
+evictions, depending on the program. Training only on proven victims would discard most of the data, so
+we train with \emph{hindsight constraints}. At each miss, every line in the set is
+classified from the labels that follow: a line whose next access hits was not
+evicted; a line whose next access misses must be evicted before then; a line
+never accessed again is free. The loss rewards the model for choosing any
+victim consistent with all later labels. This uses every measured access, but
+it leaves the model free to choose among ways the labels cannot tell apart.
+
+\subsection{Training Signal 2: Measured Victims}
+\label{sec:curation2}
+
+To remove this ambiguity, we measured every victim directly
+(Figure~\ref{fig:curation2}). This still uses only timed loads, but it is no
+longer passive observation: we control the cache's state and query it, at the
+cost of one replay per miss. Resetting the cache to a known state before each
+query is standard in policy inference~\cite{abel2020nanobench,
+vila2020cachequery}; we use it to label long training programs. For each miss
+in a full set, we reset the set,
+replay the program up to and including that miss, and then time a load of each
+line that could have been evicted. The first slow probe is the victim.
+Replaying is necessary because probing changes the cache: a probe of an evicted
+line loads it again and causes a new eviction, so each replay answers only one
+question. The model is then trained to choose the measured victim at every
+miss. For the same reason, lines that earlier replays showed to be evicted
+are not probed: such a probe would miss, load the line back into the set and
+evict another line, changing the state that the remaining probes measure.
+
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[>=stealth, thick,
+    acc/.style={draw, rounded corners=1pt, minimum width=0.5cm,
+                minimum height=0.5cm, font=\footnotesize},
+    res/.style={font=\tiny}]
+  % Run 1: replay up to E, then probe
+  \node[anchor=east, font=\footnotesize\bfseries] at (0.3, 0) {Run 1};
+  \node[draw, fill=gray!70, text=white, rounded corners=1pt, font=\scriptsize]
+       at (0.75, 0) {Reset};
+  \foreach \lab/\col [count=\i] in {A/white,B/white,C/white,D/white,B/white,E/orange!30} {
+    \node[acc, fill=\col] at (1.0+\i*0.6, 0) {\lab};
+  }
+  \draw[->] (4.95, 0) -- (5.25, 0);
+  \node[font=\tiny] at (6.05, 0.45) {probe};
+  \node[acc] at (5.5, 0) {A};  \node[res] at (5.5, -0.42) {hit};
+  \node[acc] at (6.05, 0) {B}; \node[res] at (6.05, -0.42) {hit};
+  \node[acc, fill=orange!30] at (6.6, 0) {C};
+  \node[res, text=orange!80!black] at (6.6, -0.42) {\textbf{miss}};
+  \node[font=\footnotesize\bfseries, anchor=west] at (7.0, 0) {$\Rightarrow$ E evicted C};
+
+  % Run 2: replay up to F, then probe
+  \node[anchor=east, font=\footnotesize\bfseries] at (0.3, -1.25) {Run 2};
+  \node[draw, fill=gray!70, text=white, rounded corners=1pt, font=\scriptsize]
+       at (0.75, -1.25) {Reset};
+  \foreach \lab/\col [count=\i] in {A/white,B/white,C/white,D/white,B/white,E/white,A/white,F/orange!30} {
+    \node[acc, fill=\col] at (1.0+\i*0.6, -1.25) {\lab};
+  }
+  \draw[->] (6.15, -1.25) -- (6.45, -1.25);
+  \node[font=\tiny] at (7.525, -0.8) {probe};
+  \node[acc] at (6.7, -1.25) {A};  \node[res] at (6.7, -1.67) {hit};
+  \node[acc] at (7.25, -1.25) {B}; \node[res] at (7.25, -1.67) {hit};
+  \node[acc, dashed, text=gray] at (7.8, -1.25) {C};
+  \node[res, text=gray] at (7.8, -1.67) {gone};
+  \node[acc, fill=orange!30] at (8.35, -1.25) {D};
+  \node[res, text=orange!80!black] at (8.35, -1.67) {\textbf{miss}};
+  \node[font=\footnotesize\bfseries, anchor=west] at (8.75, -1.25) {$\Rightarrow$ F evicted D};
+
+  % Resulting labels
+  \node[anchor=east, font=\footnotesize\bfseries] at (0.3, -2.6) {Labels};
+  \cellrow{-2.6}{A/miss/white, B/miss/white, C/miss/white, D/miss/white,
+                 B/hit/gray!20, E/miss/orange!30, A/hit/gray!20,
+                 F/miss/orange!30, D/miss/white}
+  \node[font=\scriptsize\bfseries, text=orange!80!black] at (6*0.68, -3.4) {evicted C};
+  \node[font=\scriptsize\bfseries, text=orange!80!black] at (8*0.68, -3.4) {evicted D};
+\end{tikzpicture}}
+\caption{Measuring the victim of every miss in Stream~2 of
+Figure~\ref{fig:curation1}. Each run resets the set, replays the program up to
+one miss, and then times a load of each line still in the set. A probe that
+hits shows the line is still cached; the first probe that misses identifies the
+victim. Run~2 does not probe C: Run~1 showed C is gone, and probing it would
+reload it and evict another line before the remaining probes.}
+\label{fig:curation2}
+\end{figure}
+
+On the Tiger Lake, at most 12 probes fit in the 20-way L2 set, so probing
+evicts nothing from the L3 set. Wherever hit/miss labels prove a victim, we
+compared it with the probe: on the Tiger Lake test sets the two agreed in all
+1,190 such cases.
+
+\subsection{Tiger Lake Challenges}
+\label{sec:tlchallenges}
+
+The Tiger Lake L3 is harder to measure than the Celeron L2 in two ways.
+
+\textbf{Set selection.} The slice is selected by the published hash of
+Maurice et al.~\cite{maurice2015reverse}, which we confirmed. Within a slice,
+we found that one of the 12 set-index bits is the parity of physical-address
+bits 18, 22, 26 and 30. A wrong guess here silently merges two real sets into
+one apparent set of about 24 lines, so the recorder checks the capacity of
+every set before recording.
+
+\textbf{Lines are not always stored.} The Tiger Lake L3 sometimes drops the
+lines the L2 evicts, under the control of set dueling
+(Section~\ref{sec:setdueling}). Leader sets always store them, so their
+contents depend only on the replacement policy inside the set. All of our
+Tiger Lake victim results are therefore measured in leader sets.

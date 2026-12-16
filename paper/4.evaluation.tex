@@ -1,0 +1,214 @@
+\section{Evaluation}
+\label{sec:evaluation}
+
+\subsection{Metrics}
+\label{sec:metrics}
+We report two measures. \textbf{Hit/miss accuracy} is the share of accesses
+whose outcome the model predicts correctly while running free from an empty
+set, using only its own predictions. \textbf{Right victim} is the share of
+evictions at which the model, given the true contents of the set so far,
+chooses the line the hardware evicted. Every test set was scored once, after
+the model was chosen on separate validation data.
+
+Hit/miss accuracy is what an attacker
+observes, but it is a weak test of the policy, for two reasons. First, many
+accesses do not depend on the policy: a line's first access always misses, and
+a line reused within a few steps almost always hits, so even LRU scores above
+92\% on our hardware data. Second, a wrong eviction is often invisible. If the
+hardware evicts \texttt{A} and the model evicts \texttt{B}, the two agree on
+every access to other lines; the mistake shows only when \texttt{A} or
+\texttt{B} is accessed again, and later evictions may hide it by then. Many
+policies therefore fit the same hit/miss data. Right victim measures the
+policy itself.
+
+\subsection{Simulated Caches: What Each Design Choice Adds}
+\label{sec:simresults}
+
+Simulated caches give the true victim at every miss, so they show what each
+part of the design contributes before hardware noise enters.
+Table~\ref{tab:ablation} trains three models on the same simulated tree-PLRU
+hit/miss labels. The plain GRU is no more accurate than simply assuming the
+cache is LRU, which shows it has not learned tree-PLRU: it cannot keep track of
+the set's contents. Moving that bookkeeping into the exact tracker
+raises accuracy to 98.5\%, and the remaining errors are almost all one rule,
+choosing between two neighboring pairs of ways. Giving every way the set's
+recency and insertion ranks removes it, and the model learns tree-PLRU
+exactly, on three seeds. Given true victims instead of hit/miss labels, the
+model also learns tree-PLRU exactly, so its capacity is not the limit. With
+ranks, hit/miss training alone reaches at least 99.99\% on LRU, FIFO, bit-PLRU
+and SRRIP.
+
+\begin{table}[htbp]
+\centering
+\caption{Simulated Tree-PLRU, Trained on Hit/Miss Labels Only}
+\label{tab:ablation}
+\footnotesize
+\begin{tabular}{|l|c|}
+\hline
+\textbf{Model} & \textbf{Hit/miss, running free} \\
+\hline
+LRU (fixed rule) & 93.9\% \\
+Plain GRU & 94.1\% \\
+Tracker + GRU replacement unit & 98.5\% \\
+\quad + recency and insertion ranks & \textbf{100.0\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+Adaptive policies need one more input. On a simulated DRRIP cache whose
+follower sets switch between SRRIP and BRRIP about seven times per stream, a
+model trained on measured victims reached only 73.9\% hit/miss accuracy: a
+follower set's own traffic does not reveal which mode it is in. Given the
+set-dueling counter as an input, it chose the right victim 99.3\% of the time
+and reached 96.2--96.3\% hit/miss accuracy, on a trained set and an unseen
+one. A Tiger Lake follower set poses the same problem, but there the counter
+cannot be read (Section~\ref{sec:setdueling}).
+
+\subsection{Celeron N3450 L2: A Control Case}
+\label{sec:celeron}
+
+The Celeron L2 is deterministic, its sets come directly from address bits, and
+it has no adaptive state, so it tests the method with nothing else in the way.
+We recorded 2.2 million measured victims in 6,389 streams and tested on set 32
+and on set 517, which was never used in training (Table~\ref{tab:victims}).
+
+\textbf{The training signal was the limit.} Trained on hit/miss labels, the
+model predicted 96.3\% of accesses correctly but chose the right victim only
+91.1\% of the time (91.8\% on set 517). The same model trained on measured
+victims chose the right victim 99.94\% of the time (99.89\% on set 517), and
+its hit/miss accuracy rose to 99.87\%. The equal scores on the unseen set show
+that the shared weights learned one rule for the whole cache.
+
+\textbf{The model recovered the real policy.} Judged by hit/miss alone, the
+Celeron L2 looks like LRU, which predicts 92\% of accesses correctly, but LRU
+picks the right victim only 48\% of the time. To check the model, we ran nanoBench's policy
+analysis~\cite{abel2020nanobench} with our own reset sequence. We used the
+result only as an answer key, never in training. Of more than 300 candidate
+policies, exactly one fit: \texttt{QLRU\_H00\_M0\_R1\_U3}, an RRIP-style
+policy with 2-bit ages. The learned model agrees with it on 99.95\% of
+victims. With nanoBench's default reset, no candidate fits, because a cache
+flush does not reset the Celeron's ages (Appendix~\ref{app:celeronrules}). Rule
+fitting and our model thus reach the same answer on this cache, but the model
+was never told which family of policies to consider.
+
+\textbf{Long programs.} Accuracy does not fall with program length
+(Table~\ref{tab:bylength}); in 86\% of programs every victim was right.
+
+\begin{table}[htbp]
+\centering
+\caption{Effect of the Training Signal (Test Sets)}
+\label{tab:victims}
+\footnotesize
+\begin{tabular}{|l|c|c|}
+\hline
+ & \textbf{Celeron L2} & \textbf{Tiger Lake L3} \\
+ & \textbf{(16 ways)} & \textbf{(leader sets)} \\
+\hline
+Victims graded & 155,848 & 14,155 \\
+\hline
+\multicolumn{3}{|l|}{\textit{\% of evictions where the correct victim is chosen}} \\
+\hline
+Random & 6.3\% & 8.3\% \\
+LRU & 48.0\% & 52.6\% \\
+Trained on hit/miss labels & 91.1\% & 71.2\% \\
+\textbf{Trained on measured victims} & \textbf{99.94\%} & \textbf{96.3\%} \\
+\quad on an unseen set & \textbf{99.89\%} & \textbf{96.4\%} \\
+\hline
+\multicolumn{3}{|l|}{\textit{\% of accesses predicted correctly as hit or miss}} \\
+\hline
+Hit/miss labels & 96.3\% & 97.5\% \\
+\textbf{Measured victims} & \textbf{99.87\%} & \textbf{99.81\%} \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Model Trained on Measured Victims, by Program Length (Celeron L2,
+Validation)}
+\label{tab:bylength}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|l|c|c|c|c|c|}
+\hline
+\textbf{\#\,Accesses} & \textbf{\#\,Pro-} & \textbf{\#\,Evic-} & \textbf{\%\,Correct} & \textbf{\%\,Hit/miss} & \textbf{\%\,Programs} \\
+ & \textbf{grams} & \textbf{tions} & \textbf{victim} & \textbf{accuracy} & \textbf{fully correct} \\
+\hline
+$<$500 & 111 & 14,909 & 99.91 & 99.86 & 89 \\
+500--999 & 195 & 60,043 & 99.95 & 99.91 & 85 \\
+1,000--1,525 & 44 & 27,585 & 99.96 & 99.95 & 84 \\
+\hline
+All & 350 & 102,537 & 99.95 & 99.91 & 86 \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsection{Tiger Lake L3 Leader Sets}
+\label{sec:tlresults}
+
+\textbf{Hit/miss labels.} Trained on hit/miss labels from long
+programs in leader sets, the model reached 97.5\% hit/miss accuracy but chose
+the right victim only 71.2\% of the time (Table~\ref{tab:victims}). Neither more epochs nor a larger
+model closed the gap.
+
+\textbf{Measured victims.} We recorded 382,120 measured victims in
+15,214 programs in two leader sets (sets 5 and 20), with uniform, looping and
+hot/cold access patterns. Test programs were recorded in set 5 and in set 41,
+which was never used in training. The model chose the right victim 96.3\% of
+the time in set 5 and 96.4\% in set 41. On the same programs, its hit/miss
+accuracy rose from 97.5\% to 99.8\% in set 5 and from 97.4\% to 99.7\% in
+set 41, compared with the model trained on hit/miss labels. The equal scores show that the model
+learned a rule for leader sets, not the two sets it was trained on. Accuracy
+rose with the amount of victim data: on validation, the right victim was
+76\% after training on 36k victims, 83\% on 152k, and 96\% on all 382k.
+
+\subsection{Set Dueling of Dead Lines in the Tiger Lake L3}
+\label{sec:setdueling}
+
+In our first Tiger Lake measurements, a line pushed out of the L2 was often
+missing from the L3 even though nothing else had been loaded into its L3 set.
+After fixing the clock and set-index problems of
+Section~\ref{sec:approach}, the effect remained: at times about 90\% of such
+lines were not stored. We traced it to a set-dueling mechanism.
+
+\textbf{Leader sets.} We swept all 4,096 set indexes of a slice, in random
+order, with two processes over seven rounds. Exactly 64 indexes stored every
+line in all 896 trials. The same 64 indexes are leaders in all four slices.
+
+\textbf{Follower sets switch together.} All other sets dropped about a third of
+the lines on average. Drops came in blocks of time, and all
+follower sets switched together between a \emph{keep} mode (0.3\% of lines
+dropped) and a \emph{drop} mode (about 92\% dropped). Usual set dueling has a
+second leader group fixed to the other behavior; we found no set that always
+drops.
+
+\textbf{What drives the mode.} The mode depends on what happens to lines
+stored in the leader sets. When the leader sets fill with lines that are never
+used again, the follower sets start dropping: a few bursts of new leader lines
+raised the follower drop rate from under 13\% to 90--94\%. When the lines kept
+in the leader sets are reused, the follower sets keep: the same bursts made of
+reused lines left the drop rate at 1--9\%. Measured directly, about 1,000 dead
+lines in the leader sets flip the mode from keep to drop, and about 10--14
+reused leader lines flip it back, so one reused line weighs roughly as much as
+80 dead ones. 
+
+\textbf{What drop mode does.} In drop mode, a full follower set drops about
+90\% of dead lines, about half of lines that had an L2 hit, and never lines
+that hit in the L3; a set with an empty way always stores the line.
+Performance counters show the L2 sends the same number of evicted lines in both
+modes, so the L3 makes the decision. This matches Intel's description of
+``dead line'' allocation, but we found no documentation of the set-dueling
+mechanism that controls it.
+
+\textbf{Uncertainty.} We could not pin down the rule exactly. Identical
+hardware runs disagree on about 3\% of keep or drop decisions. To rule out
+leftover cache contents as the cause, we flushed the entire cache hierarchy
+(\texttt{WBINVD}) before every run; agreement did not improve
+(Appendix~\ref{app:reset}). A flush removes lines but not policy state, so
+part of the decision depends on state that no flush resets, such as the mode
+counter, or on randomness. A
+learned predictor of the mode, added as an input to the replacement model,
+reached 91.1\% hit/miss accuracy in follower sets on programs that use many
+sets at once, against 97.7\% in the leader sets of the same programs. Because follower-set
+victims could not be labeled reliably, all of our Tiger Lake victim results
+use leader sets.

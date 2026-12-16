@@ -1,0 +1,57 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Many cache side-channel attacks, including Prime+Probe~\cite{osvik2006cache}
+and Reload+Refresh~\cite{briongos2020reload}, rely on making a specific line
+leave the cache, or on knowing which line will leave next. Both depend on the
+cache's replacement policy. Processor vendors do not document these policies,
+and an attacker who assumes the wrong policy builds eviction sets that fail
+unpredictably.
+
+Earlier work recovered replacement policies by fitting measurements to a list of
+candidate policies (nanoBench~\cite{abel2020nanobench}) or by learning a
+finite automaton from carefully chosen queries
+(CacheQuery~\cite{vila2020cachequery}). We instead train a neural sequence
+model on measured accesses, without telling it which policy family to expect,
+to answer the two questions an attack needs: will this access hit, and which
+line will this miss evict.
+
+We set out to treat the cache as a black box. The simplest data an
+observer can collect is whether each access hits or misses, read from its
+latency: run a program, time every load, and train on the result. No reset
+sequences, no candidate policies and no knowledge of the cache's internals are
+needed. If a model could learn the policy from these labels alone, building
+one for a new processor would only require collecting timings.
+
+Two findings shaped our design. First, a plain recurrent network
+must track which line sits in which way by itself, and it fails once misses
+reorder the set. We therefore keep that bookkeeping exact and outside the
+network, and let a small GRU learn only the choice of victim. Second, hit/miss
+labels look sufficient but are not: they prove only a small fraction of
+victims, so many different policies fit the same labels. We therefore give up
+some of the black-box simplicity and measure each victim directly, still with
+nothing but timed loads, by resetting the set, replaying the program and
+probing which line left.
+
+We validated the approach on simulated caches, where the true victim is known,
+and then applied it to the L2 of an Intel Celeron N3450, a deterministic cache
+that serves as a control, and the L3 of an Intel Tiger Lake i7-1185G7, where
+it exposed an undocumented adaptive mechanism.
+
+Our contributions are:
+\begin{itemize}[topsep=2pt]
+    \item \textbf{A model design that separates bookkeeping from policy.} On
+    simulated tree-PLRU, the exact tracker and per-way recency and insertion
+    ranks raise hit/miss accuracy from 94\%, no better than assuming LRU, to
+    100\%. Weights shared by all ways and sets make the model as accurate on
+    sets it never saw.
+    \item \textbf{Evidence that black-box hit/miss labels cannot pin down a
+    policy, and a measurement method that can.} The same model goes from 91.1\% to
+    99.94\% right victims on the Celeron L2 and from 71.2\% to 96.3\% in the
+    Tiger Lake L3's leader sets when hit/miss labels are replaced by victims measured by
+    replay and probe.
+    \item \textbf{A characterization of the Tiger Lake L3's dead-line set
+    dueling.} 64 leader set indexes per slice always store lines evicted from
+    the L2; all other sets switch together between storing and dropping them,
+    depending on whether lines in the leader sets are reused.
+\end{itemize}

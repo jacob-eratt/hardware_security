@@ -1,0 +1,40 @@
+\documentclass[sigplan,screen,10pt,nonacm]{acmart}
+\settopmatter{printfolios=true,printccs=false,printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+
+\usepackage{tikz}
+\usepackage{enumitem}
+\usepackage{array}
+\usetikzlibrary{positioning}
+
+\pagestyle{plain}
+
+\begin{document}
+
+\title{Eviction Notice: Reverse Engineering Cache Replacement Behavior}
+
+\author{Jacob Erattuparambil, Henry Tudor, Dhwanit Kumawat}
+\affiliation{
+  \institution{The University of Texas at Austin}
+}
+\email{{je28497, ht8543, dk28925}@eid.utexas.edu}
+
+\input{0.abstract}
+
+\maketitle
+
+\input{1.introduction}
+\input{2.background}
+\input{3.approach}
+\input{4.evaluation}
+\input{5.discussion}
+\input{6.conclusion}
+\input{8.ai_disclosure}
+
+\bibliographystyle{acm}
+\bibliography{ref}
+
+\input{7.appendix}
+
+\end{document}
+\endinput

@@ -12,3 +12,8 @@ hardware_security_project/data/processed/*
 # training and measurement logs
 *.log
 *.err
+# LaTeX build files (paper/)
+*.aux
+*.bbl
+*.blg
+*.out

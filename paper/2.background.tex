@@ -1,0 +1,78 @@
+\section{Background}
+\label{sec:background}
+
+\subsection{Caches and Replacement Policies}
+Most caches are set-associative: each memory line maps to one set, and each
+set holds a fixed number of lines, its ways. When a full set must store a new
+line, the replacement policy chooses which line to evict, the \emph{victim}.
+\textbf{LRU} evicts the line unused for the longest time, \textbf{FIFO} the
+line stored the longest, and \textbf{PLRU} approximates LRU with a binary tree
+of bits (tree-PLRU) or one bit per way (bit-PLRU). \textbf{Re-Reference
+Interval Prediction (RRIP)}~\cite{jaleel2010rrip} gives each line a small age,
+typically 0--3, that predicts how soon it will be used again. A hit resets the
+age to 0; on a miss, a line of age 3 is evicted, and if none exists, all ages
+are incremented until one reaches 3. Static RRIP (SRRIP) inserts new lines at
+age 2, Bimodal RRIP (BRRIP) inserts most at age 3, and Dynamic RRIP (DRRIP)
+chooses between the two at run time.
+
+Abel and Reineke~\cite{abel2020nanobench} describe Intel's RRIP variants as a
+family of \emph{quad-age LRU} (QLRU) policies, named for example
+\texttt{QLRU\_H00\_M0\_R1\_U3}. The name records how a hit changes a line's
+age (H), the age of a newly inserted line (M), which age-3 line is evicted
+when several exist (R), and how ages are updated when no line has age 3 (U).
+
+\subsection{Set Dueling and Dead Lines}
+An adaptive cache must decide which of two behaviors works better for the
+current program. \emph{Set dueling}~\cite{qureshi2007adaptive} answers this
+with a few \emph{leader sets}, some fixed to behavior A and some to behavior B.
+A shared saturating counter moves one way on misses in A's leaders and the
+other way on misses in B's leaders, and all remaining \emph{follower sets} use
+whichever behavior the counter currently favors. DRRIP uses set dueling to
+choose between SRRIP and BRRIP, and Intel last-level caches have been adaptive
+in this way since Ivy Bridge~\cite{wong2013ivb}.
+
+On Intel processors whose L3 is not inclusive of the L2, the L3 is filled
+mainly with lines that the L2 evicts. Intel server documentation describes an
+option called ``LLC dead line allocation'': a line leaving the L2 can be
+flagged as \emph{dead} (unlikely to be read again), and the L3 may then
+decline to store it. How this decision is made is not documented. We found
+that the Tiger Lake L3 uses set dueling for exactly this decision
+(Section~\ref{sec:setdueling}).
+
+\subsection{Cache Replacement and Hardware Security}
+In a Prime+Probe attack~\cite{osvik2006cache}, the attacker fills a cache set
+with its own lines, lets the victim run, and then times its own lines again: a
+slow line was evicted, so the victim used that set. Building the
+\emph{eviction set}, a group of addresses that reliably evicts a target set,
+depends on the replacement policy~\cite{vila2019evictionsets}. Under LRU, $W$
+congruent lines evict any line from a $W$-way set; under RRIP or an adaptive
+policy, the same $W$ lines may leave the target in place.
+Reload+Refresh~\cite{briongos2020reload} goes further and uses detailed
+knowledge of the policy to detect the victim's accesses without evicting its
+lines.
+
+\subsection{Learning Replacement Policies}
+nanoBench~\cite{abel2020nanobench} runs random access sequences in one set,
+counts hits with performance counters, and compares the counts with several
+hundred candidate policies. CacheQuery~\cite{vila2020cachequery} learns the
+policy as a finite automaton, which requires resetting the set to a known
+state before each query. Both assume the policy is deterministic and belongs
+to a known space of candidates. Earlier work applied deep learning to cache
+replacement to design better policies~\cite{shi2019deep}; we use it to
+imitate an existing, unknown policy.
+
+\subsection{Gated Recurrent Units}
+A Gated Recurrent Unit (GRU)~\cite{cho2014gru} is a recurrent neural network
+that reads a sequence one step at a time and carries a hidden state, a vector
+that summarizes everything seen so far. At each step, two learned gates decide
+how to combine the new input with that state: a \emph{reset gate} chooses how
+much of the old state to use when forming a candidate update, and an
+\emph{update gate} chooses how much of the state to replace with it. Because
+the update gate can leave the state almost unchanged, a GRU can hold
+information across long sequences.
+
+This structure matches a replacement policy. A policy is a small state
+machine, such as the age bits of RRIP or the tree bits of PLRU, that is
+updated on every access and depends on the whole access history, not on a
+fixed window of recent accesses. A GRU likewise updates a compact state once
+per access, so it can imitate such a machine without being told its form.
